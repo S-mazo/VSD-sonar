@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Set Sonar Volume</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="section">
+    <div class="section-title" data-i18n="langSection">Language</div>
+    <div class="row">
+      <label for="language" data-i18n="langLabel">Interface language</label>
+      <select id="language">
+        <option value="auto" data-i18n="langAuto">Auto (StreamDock)</option>
+        <option value="en" data-i18n="langEn">English</option>
+        <option value="es" data-i18n="langEs">Español</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title" data-i18n="volumeSection">Volume Action</div>
+    <div class="row">
+      <label for="channel" data-i18n="channel">Channel</label>
+      <select id="channel">
+        <option value="master">Master</option>
+        <option value="game">Gaming</option>
+        <option value="chatRender">Chat (VoiceChat)</option>
+        <option value="media">Media</option>
+        <option value="aux">Aux</option>
+        <option value="chatCapture">Mic</option>
+      </select>
+    </div>
+    <div class="row">
+      <label for="volumeMode" data-i18n="volumeMode">Mode</label>
+      <select id="volumeMode">
+        <option value="set" data-i18n="modeSet">Set exact volume</option>
+        <option value="adjust" data-i18n="modeAdjust">Adjust by step (+/-)</option>
+      </select>
+    </div>
+    <div class="row" id="targetRow">
+      <label for="targetVolume" data-i18n="targetVolume">Target volume (%)</label>
+      <input type="number" id="targetVolume" min="0" max="100" step="1" />
+    </div>
+    <div class="row" id="stepRow">
+      <label for="volumeStep" data-i18n="volumeStep">Step (+/- %)</label>
+      <input type="number" id="volumeStep" min="-50" max="50" step="1" />
+    </div>
+    <div class="row">
+      <label for="label" data-i18n="label">Label (optional)</label>
+      <input type="text" id="label" data-i18n-placeholder="labelPlaceholder" placeholder="e.g. Media 50%" />
+    </div>
+    <div class="row">
+      <label for="accentColor" data-i18n="accentColor">Accent color</label>
+      <input type="color" id="accentColor" />
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title" data-i18n="iconSection">Custom Icon / GIF</div>
+    <div class="icon-row">
+      <img id="iconPreview" class="icon-preview" alt="" />
+      <div>
+        <div class="btn-row">
+          <button type="button" class="btn btn-accent" id="pickIconBtn" data-i18n="pickIcon">Choose image / GIF</button>
+          <button type="button" class="btn" id="clearIconBtn" data-i18n="clearIcon">Clear</button>
+        </div>
+        <div class="hint" data-i18n="iconHint">PNG, JPG, SVG or animated GIF. GIFs stay animated!</div>
+        <input type="file" id="iconFile" accept="image/*" style="display:none" />
+      </div>
+    </div>
+  </div>
+
+  <script src="common.js"></script>
+  <script>
+    function toggleRows() {
+      const adj = $("volumeMode").value === "adjust";
+      $("targetRow").style.display = adj ? "none" : "flex";
+      $("stepRow").style.display = adj ? "flex" : "none";
+    }
+    initPI({
+      watchIds: ["channel", "volumeMode", "targetVolume", "volumeStep", "label", "accentColor"],
+      populate: () => {
+        $("channel").value = piSettings.channel;
+        $("volumeMode").value = piSettings.volumeMode || "set";
+        $("targetVolume").value = piSettings.targetVolume;
+        $("volumeStep").value = piSettings.volumeStep;
+        $("label").value = piSettings.label;
+        $("accentColor").value = piSettings.accentColor;
+        toggleRows();
+      },
+      read: () => {
+        piSettings.channel = $("channel").value;
+        piSettings.volumeMode = $("volumeMode").value;
+        piSettings.targetVolume = clampInt($("targetVolume").value, 0, 100, 50);
+        piSettings.volumeStep = clampInt($("volumeStep").value, -50, 50, 5);
+        piSettings.label = $("label").value;
+        piSettings.accentColor = $("accentColor").value;
+        toggleRows();
+      }
+    });
+  </script>
+</body>
+</html>

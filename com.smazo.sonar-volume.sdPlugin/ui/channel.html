@@ -1,390 +1,174 @@
 <!DOCTYPE html>
-<html lang="es">
+<html>
 <head>
   <meta charset="utf-8" />
-  <title>Sonar Volume Settings</title>
-  <style>
-    :root {
-      --bg: #1e2025;
-      --card: #282b33;
-      --border: #3a3f4b;
-      --text: #e6e9ef;
-      --muted: #9aa3b2;
-      --accent: #ff5200;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      padding: 12px;
-      background: var(--bg);
-      color: var(--text);
-      font-family: "Segoe UI", Arial, sans-serif;
-      font-size: 12px;
-    }
-    .section {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px 12px;
-      margin-bottom: 10px;
-    }
-    .section-title {
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--muted);
-      margin-bottom: 8px;
-    }
-    .row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 8px;
-    }
-    .row:last-child { margin-bottom: 0; }
-    label {
-      color: var(--text);
-      flex: 1;
-    }
-    select, input[type="text"], input[type="number"] {
-      background: #181a1f;
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 5px;
-      padding: 5px 8px;
-      font-size: 12px;
-      width: 150px;
-    }
-    input[type="color"] {
-      width: 44px;
-      height: 26px;
-      padding: 0;
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      background: transparent;
-      cursor: pointer;
-    }
-    input[type="checkbox"] {
-      width: 16px;
-      height: 16px;
-      accent-color: var(--accent);
-      cursor: pointer;
-    }
-    .icon-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .icon-preview {
-      width: 56px;
-      height: 56px;
-      border-radius: 10px;
-      background: #14171d;
-      border: 1px solid var(--border);
-      object-fit: cover;
-      flex-shrink: 0;
-    }
-    .btn {
-      background: #353945;
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 5px;
-      padding: 5px 9px;
-      font-size: 11px;
-      cursor: pointer;
-    }
-    .btn:hover { background: #424756; }
-    .btn-accent {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #fff;
-      font-weight: 600;
-    }
-    .btn-row {
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-    .hint {
-      font-size: 10px;
-      color: var(--muted);
-      margin-top: 4px;
-    }
-  </style>
+  <title>Sonar Channel Volume</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div class="section">
-    <div class="section-title">Canal de Sonar</div>
+    <div class="section-title" data-i18n="langSection">Language</div>
     <div class="row">
-      <label for="channel">Canal</label>
+      <label for="language" data-i18n="langLabel">Interface language</label>
+      <select id="language">
+        <option value="auto" data-i18n="langAuto">Auto (StreamDock)</option>
+        <option value="en" data-i18n="langEn">English</option>
+        <option value="es" data-i18n="langEs">Español</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title" data-i18n="channelSection">Sonar Channel</div>
+    <div class="row">
+      <label for="channel" data-i18n="channel">Channel</label>
       <select id="channel">
-        <option value="game">Gaming (Juegos)</option>
+        <option value="game">Gaming</option>
         <option value="chatRender">Chat (VoiceChat)</option>
         <option value="media">Media</option>
         <option value="aux">Aux</option>
-        <option value="master">Master (solo lectura)</option>
-        <option value="chatCapture">Mic (solo lectura)</option>
+        <option value="master">Master</option>
+        <option value="chatCapture">Mic</option>
       </select>
     </div>
     <div class="row">
-      <label for="label">Etiqueta (opcional)</label>
-      <input type="text" id="label" placeholder="Ej: Juegos" />
+      <label for="label" data-i18n="label">Label (optional)</label>
+      <input type="text" id="label" data-i18n-placeholder="labelPlaceholder" placeholder="e.g. Gaming" />
     </div>
     <div class="row">
-      <label for="pollIntervalMs">Actualización (ms)</label>
+      <label for="pollIntervalMs" data-i18n="pollInterval">Refresh (ms)</label>
       <input type="number" id="pollIntervalMs" min="150" max="5000" step="50" />
     </div>
   </div>
 
   <div class="section">
-    <div class="section-title">Ícono personalizado</div>
+    <div class="section-title" data-i18n="iconSection">Custom Icon / GIF</div>
     <div class="icon-row">
-      <img id="iconPreview" class="icon-preview" alt="Vista previa" />
+      <img id="iconPreview" class="icon-preview" alt="" />
       <div>
         <div class="btn-row">
-          <button type="button" class="btn btn-accent" id="pickIconBtn">Elegir imagen</button>
-          <button type="button" class="btn" id="clearIconBtn">Quitar</button>
+          <button type="button" class="btn btn-accent" id="pickIconBtn" data-i18n="pickIcon">Choose image / GIF</button>
+          <button type="button" class="btn" id="clearIconBtn" data-i18n="clearIcon">Clear</button>
         </div>
-        <div class="hint">PNG, JPG o SVG. Se redimensiona a 144×144 automáticamente.</div>
+        <div class="hint" data-i18n="iconHint">PNG, JPG, SVG or animated GIF. GIFs stay animated!</div>
         <input type="file" id="iconFile" accept="image/*" style="display:none" />
       </div>
     </div>
   </div>
 
   <div class="section">
-    <div class="section-title">Barra de volumen</div>
+    <div class="section-title" data-i18n="barSection">Volume Bar</div>
     <div class="row">
-      <label for="showBar">Mostrar barra</label>
+      <label for="showBar" data-i18n="showBar">Show bar</label>
       <input type="checkbox" id="showBar" />
     </div>
     <div class="row">
-      <label for="barPosition">Posición</label>
+      <label for="barPosition" data-i18n="position">Position</label>
       <select id="barPosition">
-        <option value="bottom">Abajo</option>
-        <option value="top">Arriba</option>
-        <option value="left">Izquierda</option>
-        <option value="right">Derecha</option>
+        <option value="bottom" data-i18n="posBottom">Bottom</option>
+        <option value="top" data-i18n="posTop">Top</option>
+        <option value="left" data-i18n="posLeft">Left</option>
+        <option value="right" data-i18n="posRight">Right</option>
       </select>
     </div>
     <div class="row">
-      <label for="barThickness">Grosor (px)</label>
+      <label for="barThickness" data-i18n="thickness">Thickness (px)</label>
       <input type="number" id="barThickness" min="4" max="36" step="1" />
     </div>
     <div class="row">
-      <label for="barColor">Color activo</label>
+      <label for="barColor" data-i18n="activeColor">Active color</label>
       <input type="color" id="barColor" />
     </div>
     <div class="row">
-      <label for="barBgColor">Color de fondo</label>
+      <label for="barBgColor" data-i18n="bgColor">Background color</label>
       <input type="color" id="barBgColor" />
     </div>
   </div>
 
   <div class="section">
-    <div class="section-title">Porcentaje</div>
+    <div class="section-title" data-i18n="percentSection">Percentage</div>
     <div class="row">
-      <label for="showPercent">Mostrar porcentaje</label>
+      <label for="showPercent" data-i18n="showPercent">Show percentage</label>
       <input type="checkbox" id="showPercent" />
     </div>
     <div class="row">
-      <label for="percentPosition">Posición</label>
+      <label for="percentPosition" data-i18n="position">Position</label>
       <select id="percentPosition">
-        <option value="center">Centro</option>
-        <option value="top">Arriba</option>
-        <option value="bottom">Abajo</option>
+        <option value="center" data-i18n="posCenter">Center</option>
+        <option value="top" data-i18n="posTop">Top</option>
+        <option value="bottom" data-i18n="posBottom">Bottom</option>
       </select>
     </div>
     <div class="row">
-      <label for="percentFontSize">Tamaño de fuente</label>
+      <label for="percentFontSize" data-i18n="fontSize">Font size</label>
       <input type="number" id="percentFontSize" min="12" max="64" step="1" />
     </div>
     <div class="row">
-      <label for="percentColor">Color del texto</label>
+      <label for="percentColor" data-i18n="textColor">Text color</label>
       <input type="color" id="percentColor" />
     </div>
   </div>
 
   <div class="section">
-    <div class="section-title">Estados</div>
+    <div class="section-title" data-i18n="statesSection">States</div>
     <div class="row">
-      <label for="showActiveBorder">Borde cuando es salida default</label>
+      <label for="showActiveBorder" data-i18n="showActiveBorder">Border when default output</label>
       <input type="checkbox" id="showActiveBorder" />
     </div>
     <div class="row">
-      <label for="activeBorderColor">Color borde default</label>
+      <label for="activeBorderColor" data-i18n="activeBorderColor">Default border color</label>
       <input type="color" id="activeBorderColor" />
     </div>
     <div class="row">
-      <label for="muteColor">Color en Mute</label>
+      <label for="muteColor" data-i18n="muteColor">Mute color</label>
       <input type="color" id="muteColor" />
     </div>
   </div>
 
+  <script src="common.js"></script>
   <script>
-    const DEFAULTS = {
-      channel: "game",
-      label: "",
-      customIcon: "",
-      showBar: true,
-      barPosition: "bottom",
-      barThickness: 14,
-      barColor: "#ff5200",
-      barBgColor: "#22262e",
-      showPercent: true,
-      percentPosition: "center",
-      percentFontSize: 38,
-      percentColor: "#ffffff",
-      showActiveBorder: true,
-      activeBorderColor: "#00e5ff",
-      muteColor: "#ff3b30",
-      pollIntervalMs: 500
-    };
-
-    let websocket = null;
-    let uuid = null;
-    let actionInfo = null;
-    let settings = { ...DEFAULTS };
-
-    function $(id) { return document.getElementById(id); }
-
-    function populateForm() {
-      $("channel").value = settings.channel;
-      $("label").value = settings.label;
-      $("pollIntervalMs").value = settings.pollIntervalMs;
-      $("showBar").checked = Boolean(settings.showBar);
-      $("barPosition").value = settings.barPosition;
-      $("barThickness").value = settings.barThickness;
-      $("barColor").value = settings.barColor;
-      $("barBgColor").value = settings.barBgColor;
-      $("showPercent").checked = Boolean(settings.showPercent);
-      $("percentPosition").value = settings.percentPosition;
-      $("percentFontSize").value = settings.percentFontSize;
-      $("percentColor").value = settings.percentColor;
-      $("showActiveBorder").checked = Boolean(settings.showActiveBorder);
-      $("activeBorderColor").value = settings.activeBorderColor;
-      $("muteColor").value = settings.muteColor;
-
-      const preview = $("iconPreview");
-      if (settings.customIcon) {
-        preview.src = settings.customIcon;
-        preview.style.opacity = "1";
-      } else {
-        preview.removeAttribute("src");
-        preview.style.opacity = "0.35";
+    initPI({
+      watchIds: [
+        "channel", "label", "pollIntervalMs",
+        "showBar", "barPosition", "barThickness", "barColor", "barBgColor",
+        "showPercent", "percentPosition", "percentFontSize", "percentColor",
+        "showActiveBorder", "activeBorderColor", "muteColor"
+      ],
+      populate: () => {
+        $("channel").value = piSettings.channel;
+        $("label").value = piSettings.label;
+        $("pollIntervalMs").value = piSettings.pollIntervalMs;
+        $("showBar").checked = Boolean(piSettings.showBar);
+        $("barPosition").value = piSettings.barPosition;
+        $("barThickness").value = piSettings.barThickness;
+        $("barColor").value = piSettings.barColor;
+        $("barBgColor").value = piSettings.barBgColor;
+        $("showPercent").checked = Boolean(piSettings.showPercent);
+        $("percentPosition").value = piSettings.percentPosition;
+        $("percentFontSize").value = piSettings.percentFontSize;
+        $("percentColor").value = piSettings.percentColor;
+        $("showActiveBorder").checked = Boolean(piSettings.showActiveBorder);
+        $("activeBorderColor").value = piSettings.activeBorderColor;
+        $("muteColor").value = piSettings.muteColor;
+      },
+      read: () => {
+        piSettings.channel = $("channel").value;
+        piSettings.label = $("label").value;
+        piSettings.pollIntervalMs = clampInt($("pollIntervalMs").value, 150, 5000, 500);
+        piSettings.showBar = $("showBar").checked;
+        piSettings.barPosition = $("barPosition").value;
+        piSettings.barThickness = clampInt($("barThickness").value, 4, 36, 14);
+        piSettings.barColor = $("barColor").value;
+        piSettings.barBgColor = $("barBgColor").value;
+        piSettings.showPercent = $("showPercent").checked;
+        piSettings.percentPosition = $("percentPosition").value;
+        piSettings.percentFontSize = clampInt($("percentFontSize").value, 12, 64, 38);
+        piSettings.percentColor = $("percentColor").value;
+        piSettings.showActiveBorder = $("showActiveBorder").checked;
+        piSettings.activeBorderColor = $("activeBorderColor").value;
+        piSettings.muteColor = $("muteColor").value;
       }
-    }
-
-    function readForm() {
-      settings.channel = $("channel").value;
-      settings.label = $("label").value;
-      settings.pollIntervalMs = clampInt($("pollIntervalMs").value, 150, 5000, 500);
-      settings.showBar = $("showBar").checked;
-      settings.barPosition = $("barPosition").value;
-      settings.barThickness = clampInt($("barThickness").value, 4, 36, 14);
-      settings.barColor = $("barColor").value;
-      settings.barBgColor = $("barBgColor").value;
-      settings.showPercent = $("showPercent").checked;
-      settings.percentPosition = $("percentPosition").value;
-      settings.percentFontSize = clampInt($("percentFontSize").value, 12, 64, 38);
-      settings.percentColor = $("percentColor").value;
-      settings.showActiveBorder = $("showActiveBorder").checked;
-      settings.activeBorderColor = $("activeBorderColor").value;
-      settings.muteColor = $("muteColor").value;
-    }
-
-    function clampInt(val, min, max, fallback) {
-      const n = parseInt(val, 10);
-      if (Number.isNaN(n)) return fallback;
-      return Math.max(min, Math.min(max, n));
-    }
-
-    function saveSettings() {
-      readForm();
-      if (!websocket || websocket.readyState !== WebSocket.OPEN) return;
-      websocket.send(JSON.stringify({
-        event: "setSettings",
-        context: uuid,
-        payload: settings
-      }));
-    }
-
-    function connectElgatoStreamDeckSocket(inPort, inPropertyInspectorUUID, inRegisterEvent, inInfo, inActionInfo) {
-      uuid = inPropertyInspectorUUID;
-      try { actionInfo = JSON.parse(inActionInfo); } catch (_) { actionInfo = null; }
-      if (actionInfo && actionInfo.payload && actionInfo.payload.settings) {
-        settings = { ...DEFAULTS, ...actionInfo.payload.settings };
-      }
-      populateForm();
-
-      websocket = new WebSocket("ws://127.0.0.1:" + inPort);
-      websocket.onopen = function () {
-        websocket.send(JSON.stringify({
-          event: inRegisterEvent,
-          uuid: inPropertyInspectorUUID
-        }));
-        websocket.send(JSON.stringify({
-          event: "getSettings",
-          context: inPropertyInspectorUUID
-        }));
-      };
-      websocket.onmessage = function (evt) {
-        let data;
-        try { data = JSON.parse(evt.data); } catch (_) { return; }
-        if (data.event === "didReceiveSettings" && data.payload && data.payload.settings) {
-          settings = { ...DEFAULTS, ...data.payload.settings };
-          populateForm();
-        }
-      };
-    }
-
-    // StreamDock compatibility alias
-    window.connectElgatoStreamDeckSocket = connectElgatoStreamDeckSocket;
-    window.connectSocket = connectElgatoStreamDeckSocket;
-
-    [
-      "channel", "label", "pollIntervalMs",
-      "showBar", "barPosition", "barThickness", "barColor", "barBgColor",
-      "showPercent", "percentPosition", "percentFontSize", "percentColor",
-      "showActiveBorder", "activeBorderColor", "muteColor"
-    ].forEach((id) => {
-      $(id).addEventListener("change", saveSettings);
     });
-
-    $("pickIconBtn").addEventListener("click", () => $("iconFile").click());
-    $("clearIconBtn").addEventListener("click", () => {
-      settings.customIcon = "";
-      populateForm();
-      saveSettings();
-    });
-
-    $("iconFile").addEventListener("change", (event) => {
-      const file = event.target.files && event.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = function () {
-        const img = new Image();
-        img.onload = function () {
-          const canvas = document.createElement("canvas");
-          canvas.width = 144;
-          canvas.height = 144;
-          const ctx = canvas.getContext("2d");
-          const scale = Math.max(144 / img.width, 144 / img.height);
-          const w = img.width * scale;
-          const h = img.height * scale;
-          ctx.drawImage(img, (144 - w) / 2, (144 - h) / 2, w, h);
-          settings.customIcon = canvas.toDataURL("image/png");
-          populateForm();
-          saveSettings();
-        };
-        img.src = reader.result;
-      };
-      reader.readAsDataURL(file);
-      event.target.value = "";
-    });
-
-    populateForm();
   </script>
 </body>
 </html>

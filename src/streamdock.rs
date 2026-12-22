@@ -1,6 +1,8 @@
 use crate::audio;
-use crate::render::{render_button_svg_data_uri, ButtonSettings};
-use crate::sonar::{ChannelVolume, SonarClient};
+use crate::render::{
+    default_label_for_channel, render_action_badge_svg, render_button_svg_data_uri, ButtonSettings,
+};
+use crate::sonar::{map_redirection_id, ChannelVolume, SonarClient};
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -10,23 +12,27 @@ use std::time::Duration;
 use tokio::sync::{mpsc, Mutex};
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
+pub const ACTION_CHANNEL: &str = "com.smazo.sonar-volume.channel";
+pub const ACTION_MUTE: &str = "com.smazo.sonar-volume.mute";
+pub const ACTION_SET_VOLUME: &str = "com.smazo.sonar-volume.set-volume";
+pub const ACTION_SWITCH_OUTPUT: &str = "com.smazo.sonar-volume.switch-output";
+pub const ACTION_SWITCH_INPUT: &str = "com.smazo.sonar-volume.switch-input";
+pub const ACTION_LOAD_PRESET: &str = "com.smazo.sonar-volume.load-preset";
+
 #[derive(Debug, Deserialize)]
 struct IncomingEvent {
     event: String,
     #[serde(default)]
+    action: String,
+    #[serde(default)]
     context: String,
     #[serde(default)]
-    payload: Option<IncomingPayload>,
-}
-
-#[derive(Debug, Deserialize)]
-struct IncomingPayload {
-    #[serde(default)]
-    settings: Option<Value>,
+    payload: Option<Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct RenderKey {
+    action: String,
     volume: Option<ChannelVolume>,
     is_default: bool,
     settings: ButtonSettings,
@@ -34,6 +40,7 @@ struct RenderKey {
 
 #[derive(Debug, Clone)]
 struct ButtonInstance {
+    action: String,
     settings: ButtonSettings,
     last_rendered: Option<RenderKey>,
 }
@@ -58,10 +65,8 @@ pub async fn run_plugin(
         .map_err(|e| format!("WebSocket connection failed: {e}"))?;
 
     let (mut ws_write, mut ws_read) = ws_stream.split();
-
     let (tx, mut rx) = mpsc::unbounded_channel::<String>();
 
-    // Send registration immediately
     let reg = RegisterMessage {
         event: &register_event,
         uuid: &plugin_uuid,
@@ -74,7 +79,6 @@ pub async fn run_plugin(
         .map_err(|e| format!("Failed to send register message: {e}"))?;
     log("Registered plugin with StreamDock");
 
-    // Writer task
     let log_writer = log.clone();
     let writer_handle = tokio::spawn(async move {
         while let Some(msg) = rx.recv().await {
@@ -90,69 +94,52 @@ pub async fn run_plugin(
     let last_volumes: Arc<Mutex<HashMap<String, ChannelVolume>>> =
         Arc::new(Mutex::new(HashMap::new()));
     let last_default: Arc<Mutex<String>> = Arc::new(Mutex::new(String::new()));
+    let sonar = Arc::new(Mutex::new(SonarClient::new()?));
 
-    // Shared polling task
+    // Shared polling task — only runs HTTP polling when at least one live button (channel or mute) is visible.
     let buttons_poll = buttons.clone();
     let volumes_poll = last_volumes.clone();
     let default_poll = last_default.clone();
+    let sonar_poll = sonar.clone();
     let tx_poll = tx.clone();
     let log_poll = log.clone();
 
     let poll_handle = tokio::spawn(async move {
-        let mut sonar = match SonarClient::new() {
-            Ok(c) => c,
-            Err(e) => {
-                log_poll(&format!("SonarClient init failed: {e}"));
-                return;
-            }
-        };
-
         loop {
-            let interval_ms = {
+            let (needs_poll, interval_ms) = {
                 let map = buttons_poll.lock().await;
-                if map.is_empty() {
-                    500
+                let live = map
+                    .values()
+                    .filter(|b| b.action == ACTION_CHANNEL || b.action == ACTION_MUTE)
+                    .collect::<Vec<_>>();
+                if live.is_empty() {
+                    (false, 500)
                 } else {
-                    map.values()
+                    let min_ms = live
+                        .iter()
                         .map(|b| b.settings.poll_interval_ms.clamp(150, 5000))
                         .min()
-                        .unwrap_or(500)
+                        .unwrap_or(500);
+                    (true, min_ms)
                 }
             };
 
-            let has_buttons = !buttons_poll.lock().await.is_empty();
-            if has_buttons {
-                let volumes = match sonar.fetch_volumes().await {
-                    Ok(v) => Some(v),
-                    Err(e) => {
-                        log_poll(&format!("Sonar poll error: {e}"));
-                        None
-                    }
-                };
-
-                let default_name = tokio::task::spawn_blocking(audio::get_default_playback_name)
-                    .await
-                    .ok()
-                    .flatten()
-                    .unwrap_or_default();
-
-                if let Some(ref v) = volumes {
-                    *volumes_poll.lock().await = v.clone();
-                }
-                *default_poll.lock().await = default_name.clone();
-
-                let vol_snapshot = volumes_poll.lock().await.clone();
-                let mut map = buttons_poll.lock().await;
-                for (ctx, inst) in map.iter_mut() {
-                    maybe_send_image(ctx, inst, &vol_snapshot, &default_name, &tx_poll);
-                }
+            if needs_poll {
+                refresh_all_live(
+                    &sonar_poll,
+                    &buttons_poll,
+                    &volumes_poll,
+                    &default_poll,
+                    &tx_poll,
+                    &log_poll,
+                )
+                .await;
             }
 
             tokio::time::sleep(Duration::from_millis(interval_ms)).await;
         }
     });
 
-    // Reader loop
     while let Some(msg_res) = ws_read.next().await {
         let msg = match msg_res {
             Ok(m) => m,
@@ -176,15 +163,21 @@ pub async fn run_plugin(
 
         match evt.event.as_str() {
             "willAppear" => {
-                let settings = parse_settings(evt.payload.as_ref().and_then(|p| p.settings.as_ref()));
+                let settings = parse_settings(evt.payload.as_ref().and_then(|p| p.get("settings")));
+                let action = if evt.action.is_empty() {
+                    ACTION_CHANNEL.to_string()
+                } else {
+                    evt.action.clone()
+                };
                 let inst = ButtonInstance {
+                    action,
                     settings,
                     last_rendered: None,
                 };
-                let mut map = buttons.lock().await;
-                let entry = map.entry(evt.context.clone()).or_insert(inst);
                 let vols = last_volumes.lock().await.clone();
                 let def = last_default.lock().await.clone();
+                let mut map = buttons.lock().await;
+                let entry = map.entry(evt.context.clone()).or_insert(inst);
                 maybe_send_image(&evt.context, entry, &vols, &def, &tx);
 
                 let get_settings = json!({
@@ -197,52 +190,243 @@ pub async fn run_plugin(
                 buttons.lock().await.remove(&evt.context);
             }
             "didReceiveSettings" => {
-                let settings = parse_settings(evt.payload.as_ref().and_then(|p| p.settings.as_ref()));
+                let settings = parse_settings(evt.payload.as_ref().and_then(|p| p.get("settings")));
                 let vols = last_volumes.lock().await.clone();
                 let def = last_default.lock().await.clone();
                 let mut map = buttons.lock().await;
                 if let Some(inst) = map.get_mut(&evt.context) {
+                    if !evt.action.is_empty() {
+                        inst.action = evt.action.clone();
+                    }
                     inst.settings = settings;
                     inst.last_rendered = None;
                     maybe_send_image(&evt.context, inst, &vols, &def, &tx);
                 }
             }
+            "sendToPlugin" => {
+                let req_type = evt
+                    .payload
+                    .as_ref()
+                    .and_then(|p| p.get("type"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                if req_type == "fetchCatalog" {
+                    let sonar_cat = sonar.clone();
+                    let tx_cat = tx.clone();
+                    let log_cat = log.clone();
+                    let action = evt.action.clone();
+                    let context = evt.context.clone();
+                    tokio::spawn(async move {
+                        let (devices_res, presets_res) = {
+                            let mut client = sonar_cat.lock().await;
+                            let d = client.fetch_audio_devices().await;
+                            let p = client.fetch_presets().await;
+                            (d, p)
+                        };
+                        let mut outputs = Vec::new();
+                        let mut inputs = Vec::new();
+                        match devices_res {
+                            Ok(list) => {
+                                for d in list {
+                                    if d.data_flow == "render" {
+                                        outputs.push(d);
+                                    } else if d.data_flow == "capture" {
+                                        inputs.push(d);
+                                    }
+                                }
+                            }
+                            Err(e) => log_cat(&format!("fetch_audio_devices error: {e}")),
+                        }
+                        let presets = match presets_res {
+                            Ok(list) => list,
+                            Err(e) => {
+                                log_cat(&format!("fetch_presets error: {e}"));
+                                Vec::new()
+                            }
+                        };
+                        let msg = json!({
+                            "event": "sendToPropertyInspector",
+                            "action": action,
+                            "context": context,
+                            "payload": {
+                                "type": "catalog",
+                                "outputs": outputs,
+                                "inputs": inputs,
+                                "presets": presets
+                            }
+                        });
+                        let _ = tx_cat.send(msg.to_string());
+                    });
+                }
+            }
             "keyDown" => {
-                let channel = {
+                let info = {
                     let map = buttons.lock().await;
                     map.get(&evt.context)
-                        .map(|b| b.settings.channel.clone())
-                        .unwrap_or_else(|| "game".to_string())
+                        .map(|b| (b.action.clone(), b.settings.clone()))
                 };
-                let log_click = log.clone();
+                let Some((action, settings)) = info else {
+                    continue;
+                };
+
+                let sonar_click = sonar.clone();
                 let buttons_click = buttons.clone();
                 let volumes_click = last_volumes.clone();
                 let default_click = last_default.clone();
                 let tx_click = tx.clone();
+                let log_click = log.clone();
+                let ctx_click = evt.context.clone();
 
                 tokio::spawn(async move {
-                    let ch = channel.clone();
-                    let res = tokio::task::spawn_blocking(move || {
-                        audio::set_default_playback_by_channel(&ch)
-                    })
-                    .await;
-
-                    match res {
-                        Ok(Ok(name)) => {
-                            log_click(&format!("Switched default playback to '{name}' ({channel})"));
-                            *default_click.lock().await = name.clone();
-                            let vols = volumes_click.lock().await.clone();
-                            let mut map = buttons_click.lock().await;
-                            for (ctx, inst) in map.iter_mut() {
-                                maybe_send_image(ctx, inst, &vols, &name, &tx_click);
+                    match action.as_str() {
+                        ACTION_CHANNEL => {
+                            let ch = settings.channel.clone();
+                            let res = tokio::task::spawn_blocking(move || {
+                                audio::set_default_playback_by_channel(&ch)
+                            })
+                            .await;
+                            match res {
+                                Ok(Ok(name)) => {
+                                    log_click(&format!(
+                                        "Switched default playback to '{name}' ({})",
+                                        settings.channel
+                                    ));
+                                    *default_click.lock().await = name.clone();
+                                    let vols = volumes_click.lock().await.clone();
+                                    let mut map = buttons_click.lock().await;
+                                    for (ctx, inst) in map.iter_mut() {
+                                        maybe_send_image(ctx, inst, &vols, &name, &tx_click);
+                                    }
+                                }
+                                Ok(Err(e)) => log_click(&format!(
+                                    "Failed to switch default for '{}': {e}",
+                                    settings.channel
+                                )),
+                                Err(e) => log_click(&format!("Join error: {e}")),
                             }
                         }
-                        Ok(Err(e)) => {
-                            log_click(&format!("Failed to switch default for '{channel}': {e}"));
+                        ACTION_MUTE => {
+                            let current_muted = volumes_click
+                                .lock()
+                                .await
+                                .get(&settings.channel)
+                                .map(|v| v.muted)
+                                .unwrap_or(false);
+                            let next_muted = !current_muted;
+                            let res = sonar_click
+                                .lock()
+                                .await
+                                .set_mute(&settings.channel, next_muted)
+                                .await;
+                            match res {
+                                Ok(()) => {
+                                    log_click(&format!(
+                                        "Set mute {}={next_muted}",
+                                        settings.channel
+                                    ));
+                                    refresh_all_live(
+                                        &sonar_click,
+                                        &buttons_click,
+                                        &volumes_click,
+                                        &default_click,
+                                        &tx_click,
+                                        &log_click,
+                                    )
+                                    .await;
+                                }
+                                Err(e) => log_click(&format!("set_mute error: {e}")),
+                            }
                         }
-                        Err(e) => {
-                            log_click(&format!("Join error switching default for '{channel}': {e}"));
+                        ACTION_SET_VOLUME => {
+                            let target_pct = if settings.volume_mode == "adjust" {
+                                let cur = {
+                                    let mut client = sonar_click.lock().await;
+                                    if let Ok(map) = client.fetch_volumes().await {
+                                        *volumes_click.lock().await = map.clone();
+                                        map.get(&settings.channel).map(|v| v.volume_pct)
+                                    } else {
+                                        volumes_click
+                                            .lock()
+                                            .await
+                                            .get(&settings.channel)
+                                            .map(|v| v.volume_pct)
+                                    }
+                                }
+                                .unwrap_or(50) as i32;
+                                (cur + settings.volume_step).clamp(0, 100) as u32
+                            } else {
+                                settings.target_volume.min(100)
+                            };
+                            let vol_f = target_pct as f64 / 100.0;
+                            let res = sonar_click
+                                .lock()
+                                .await
+                                .set_volume(&settings.channel, vol_f)
+                                .await;
+                            match res {
+                                Ok(()) => {
+                                    log_click(&format!(
+                                        "Set volume {}={target_pct}%",
+                                        settings.channel
+                                    ));
+                                    send_show_ok(&ctx_click, &tx_click);
+                                    refresh_all_live(
+                                        &sonar_click,
+                                        &buttons_click,
+                                        &volumes_click,
+                                        &default_click,
+                                        &tx_click,
+                                        &log_click,
+                                    )
+                                    .await;
+                                }
+                                Err(e) => log_click(&format!("set_volume error: {e}")),
+                            }
                         }
+                        ACTION_SWITCH_OUTPUT => {
+                            handle_switch_redirection(
+                                &sonar_click,
+                                &settings,
+                                false,
+                                &ctx_click,
+                                &tx_click,
+                                &log_click,
+                            )
+                            .await;
+                        }
+                        ACTION_SWITCH_INPUT => {
+                            handle_switch_redirection(
+                                &sonar_click,
+                                &settings,
+                                true,
+                                &ctx_click,
+                                &tx_click,
+                                &log_click,
+                            )
+                            .await;
+                        }
+                        ACTION_LOAD_PRESET => {
+                            if settings.preset_id.trim().is_empty() {
+                                log_click("Load preset skipped: presetId is empty");
+                                return;
+                            }
+                            let res = sonar_click
+                                .lock()
+                                .await
+                                .select_preset(&settings.preset_id)
+                                .await;
+                            match res {
+                                Ok(()) => {
+                                    log_click(&format!(
+                                        "Selected preset '{}' ({})",
+                                        settings.preset_name, settings.preset_id
+                                    ));
+                                    send_show_ok(&ctx_click, &tx_click);
+                                }
+                                Err(e) => log_click(&format!("select_preset error: {e}")),
+                            }
+                        }
+                        _ => {}
                     }
                 });
             }
@@ -256,13 +440,105 @@ pub async fn run_plugin(
     Ok(())
 }
 
+async fn handle_switch_redirection(
+    sonar: &Arc<Mutex<SonarClient>>,
+    settings: &ButtonSettings,
+    is_input: bool,
+    context: &str,
+    tx: &mpsc::UnboundedSender<String>,
+    log: &Arc<dyn Fn(&str) + Send + Sync>,
+) {
+    if settings.device_id.trim().is_empty() {
+        log("Switch device skipped: deviceId is empty");
+        return;
+    }
+
+    let targets: Vec<&str> = if is_input {
+        vec!["mic"]
+    } else if settings.redirection_channel == "all" {
+        vec!["game", "chat", "media", "aux"]
+    } else {
+        vec![map_redirection_id(&settings.redirection_channel)]
+    };
+
+    let target_device_id = if !settings.secondary_device_id.trim().is_empty() {
+        let current = sonar.lock().await.fetch_redirections().await.ok();
+        let cur_id = current.and_then(|list| {
+            list.into_iter()
+                .find(|r| r.id == targets[0])
+                .map(|r| r.device_id)
+        });
+        if cur_id.as_deref() == Some(settings.device_id.as_str()) {
+            settings.secondary_device_id.clone()
+        } else {
+            settings.device_id.clone()
+        }
+    } else {
+        settings.device_id.clone()
+    };
+
+    let mut client = sonar.lock().await;
+    let mut ok_all = true;
+    for ch in targets {
+        if let Err(e) = client.switch_redirection(ch, &target_device_id).await {
+            log(&format!("switch_redirection({ch}) error: {e}"));
+            ok_all = false;
+        } else {
+            log(&format!("Switched redirection {ch} -> {target_device_id}"));
+        }
+    }
+    if ok_all {
+        send_show_ok(context, tx);
+    }
+}
+
+async fn refresh_all_live(
+    sonar: &Arc<Mutex<SonarClient>>,
+    buttons: &Arc<Mutex<HashMap<String, ButtonInstance>>>,
+    last_volumes: &Arc<Mutex<HashMap<String, ChannelVolume>>>,
+    last_default: &Arc<Mutex<String>>,
+    tx: &mpsc::UnboundedSender<String>,
+    log: &Arc<dyn Fn(&str) + Send + Sync>,
+) {
+    let volumes = match sonar.lock().await.fetch_volumes().await {
+        Ok(v) => Some(v),
+        Err(e) => {
+            log(&format!("Sonar poll error: {e}"));
+            None
+        }
+    };
+
+    let default_name = tokio::task::spawn_blocking(audio::get_default_playback_name)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+
+    if let Some(ref v) = volumes {
+        *last_volumes.lock().await = v.clone();
+    }
+    *last_default.lock().await = default_name.clone();
+
+    let vol_snapshot = last_volumes.lock().await.clone();
+    let mut map = buttons.lock().await;
+    for (ctx, inst) in map.iter_mut() {
+        maybe_send_image(ctx, inst, &vol_snapshot, &default_name, tx);
+    }
+}
+
 fn parse_settings(raw: Option<&Value>) -> ButtonSettings {
     match raw {
-        Some(v) if v.is_object() => {
-            serde_json::from_value(v.clone()).unwrap_or_default()
-        }
+        Some(v) if v.is_object() => serde_json::from_value(v.clone()).unwrap_or_default(),
         _ => ButtonSettings::default(),
     }
+}
+
+fn send_show_ok(context: &str, tx: &mpsc::UnboundedSender<String>) {
+    let msg = json!({
+        "event": "showOk",
+        "context": context
+    });
+    let _ = tx.send(msg.to_string());
 }
 
 fn maybe_send_image(
@@ -272,9 +548,19 @@ fn maybe_send_image(
     default_name: &str,
     tx: &mpsc::UnboundedSender<String>,
 ) {
-    let vol = volumes.get(&inst.settings.channel).copied();
-    let is_default = audio::channel_matches_default(&inst.settings.channel, default_name);
+    let vol = if inst.action == ACTION_CHANNEL || inst.action == ACTION_MUTE {
+        volumes.get(&inst.settings.channel).copied()
+    } else {
+        None
+    };
+    let is_default = if inst.action == ACTION_CHANNEL {
+        audio::channel_matches_default(&inst.settings.channel, default_name)
+    } else {
+        false
+    };
+
     let key = RenderKey {
+        action: inst.action.clone(),
         volume: vol,
         is_default,
         settings: inst.settings.clone(),
@@ -284,18 +570,148 @@ fn maybe_send_image(
         return;
     }
 
-    let svg_uri = render_button_svg_data_uri(
-        &inst.settings,
-        vol.map(|v| v.volume_pct),
-        vol.map(|v| v.muted).unwrap_or(false),
-        is_default,
-    );
+    let img_uri = match inst.action.as_str() {
+        ACTION_CHANNEL => render_button_svg_data_uri(
+            &inst.settings,
+            vol.map(|v| v.volume_pct),
+            vol.map(|v| v.muted).unwrap_or(false),
+            is_default,
+        ),
+        ACTION_MUTE => {
+            let muted = vol.map(|v| v.muted).unwrap_or(false);
+            let label = if !inst.settings.label.trim().is_empty() {
+                inst.settings.label.trim()
+            } else if inst.settings.custom_icon.is_empty() {
+                default_label_for_channel(&inst.settings.channel)
+            } else {
+                ""
+            };
+            let subtitle = if muted {
+                "MUTE"
+            } else if inst.settings.custom_icon.is_empty() {
+                "ON"
+            } else {
+                ""
+            };
+            let color = if muted {
+                inst.settings.mute_color.as_str()
+            } else {
+                "#22c55e"
+            };
+            render_action_badge_svg(&inst.settings.custom_icon, label, subtitle, color, muted)
+        }
+        ACTION_SET_VOLUME => {
+            let label = if !inst.settings.label.trim().is_empty() {
+                inst.settings.label.trim()
+            } else if inst.settings.custom_icon.is_empty() {
+                default_label_for_channel(&inst.settings.channel)
+            } else {
+                ""
+            };
+            let sub = if inst.settings.volume_mode == "adjust" {
+                if inst.settings.volume_step >= 0 {
+                    format!("+{}%", inst.settings.volume_step)
+                } else {
+                    format!("{}%", inst.settings.volume_step)
+                }
+            } else {
+                format!("{}%", inst.settings.target_volume.min(100))
+            };
+            let subtitle = if inst.settings.custom_icon.is_empty() || !inst.settings.label.is_empty()
+            {
+                sub.as_str()
+            } else {
+                ""
+            };
+            render_action_badge_svg(
+                &inst.settings.custom_icon,
+                label,
+                subtitle,
+                &inst.settings.accent_color,
+                false,
+            )
+        }
+        ACTION_SWITCH_OUTPUT => {
+            let label = if !inst.settings.label.trim().is_empty() {
+                inst.settings.label.trim()
+            } else if !inst.settings.device_label.trim().is_empty() {
+                inst.settings.device_label.trim()
+            } else if inst.settings.custom_icon.is_empty() {
+                "Output"
+            } else {
+                ""
+            };
+            let sub = if inst.settings.custom_icon.is_empty() {
+                if inst.settings.redirection_channel == "all" {
+                    "ALL"
+                } else {
+                    inst.settings.redirection_channel.as_str()
+                }
+            } else {
+                ""
+            };
+            render_action_badge_svg(
+                &inst.settings.custom_icon,
+                label,
+                sub,
+                &inst.settings.accent_color,
+                false,
+            )
+        }
+        ACTION_SWITCH_INPUT => {
+            let label = if !inst.settings.label.trim().is_empty() {
+                inst.settings.label.trim()
+            } else if !inst.settings.device_label.trim().is_empty() {
+                inst.settings.device_label.trim()
+            } else if inst.settings.custom_icon.is_empty() {
+                "Mic"
+            } else {
+                ""
+            };
+            let sub = if inst.settings.custom_icon.is_empty() {
+                "INPUT"
+            } else {
+                ""
+            };
+            render_action_badge_svg(
+                &inst.settings.custom_icon,
+                label,
+                sub,
+                &inst.settings.accent_color,
+                false,
+            )
+        }
+        ACTION_LOAD_PRESET => {
+            let label = if !inst.settings.label.trim().is_empty() {
+                inst.settings.label.trim()
+            } else if !inst.settings.preset_name.trim().is_empty() {
+                inst.settings.preset_name.trim()
+            } else if inst.settings.custom_icon.is_empty() {
+                "Preset"
+            } else {
+                ""
+            };
+            let sub = if inst.settings.custom_icon.is_empty() {
+                "EQ"
+            } else {
+                ""
+            };
+            render_action_badge_svg(
+                &inst.settings.custom_icon,
+                label,
+                sub,
+                &inst.settings.accent_color,
+                false,
+            )
+        }
+        _ => return,
+    };
 
     let payload = json!({
         "event": "setImage",
         "context": context,
         "payload": {
-            "image": svg_uri,
+            "image": img_uri,
             "target": 0
         }
     });

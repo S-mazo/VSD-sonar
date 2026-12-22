@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Mute Sonar Channel</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="section">
+    <div class="section-title" data-i18n="langSection">Language</div>
+    <div class="row">
+      <label for="language" data-i18n="langLabel">Interface language</label>
+      <select id="language">
+        <option value="auto" data-i18n="langAuto">Auto (StreamDock)</option>
+        <option value="en" data-i18n="langEn">English</option>
+        <option value="es" data-i18n="langEs">Español</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title" data-i18n="channelSection">Sonar Channel</div>
+    <div class="row">
+      <label for="channel" data-i18n="channel">Channel</label>
+      <select id="channel">
+        <option value="master">Master</option>
+        <option value="game">Gaming</option>
+        <option value="chatRender">Chat (VoiceChat)</option>
+        <option value="media">Media</option>
+        <option value="aux">Aux</option>
+        <option value="chatCapture">Mic</option>
+      </select>
+    </div>
+    <div class="row">
+      <label for="label" data-i18n="label">Label (optional)</label>
+      <input type="text" id="label" data-i18n-placeholder="labelPlaceholder" placeholder="e.g. Mic" />
+    </div>
+    <div class="row">
+      <label for="muteColor" data-i18n="muteColor">Mute color</label>
+      <input type="color" id="muteColor" />
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title" data-i18n="iconSection">Custom Icon / GIF</div>
+    <div class="icon-row">
+      <img id="iconPreview" class="icon-preview" alt="" />
+      <div>
+        <div class="btn-row">
+          <button type="button" class="btn btn-accent" id="pickIconBtn" data-i18n="pickIcon">Choose image / GIF</button>
+          <button type="button" class="btn" id="clearIconBtn" data-i18n="clearIcon">Clear</button>
+        </div>
+        <div class="hint" data-i18n="iconHint">PNG, JPG, SVG or animated GIF. GIFs stay animated!</div>
+        <input type="file" id="iconFile" accept="image/*" style="display:none" />
+      </div>
+    </div>
+  </div>
+
+  <script src="common.js"></script>
+  <script>
+    initPI({
+      watchIds: ["channel", "label", "muteColor"],
+      populate: () => {
+        $("channel").value = piSettings.channel;
+        $("label").value = piSettings.label;
+        $("muteColor").value = piSettings.muteColor;
+      },
+      read: () => {
+        piSettings.channel = $("channel").value;
+        piSettings.label = $("label").value;
+        piSettings.muteColor = $("muteColor").value;
+      }
+    });
+  </script>
+</body>
+</html>

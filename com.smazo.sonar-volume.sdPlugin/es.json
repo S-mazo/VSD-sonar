@@ -1,9 +1,29 @@
 {
-  "Name": "Sonar Volume & Switcher",
-  "Description": "Muestra el volumen real de cada canal de SteelSeries Sonar y cambia la salida predeterminada de Windows al pulsar.",
+  "Name": "VSD - Sonar",
+  "Description": "Volumen en tiempo real de SteelSeries Sonar, mute, volumen fijo/paso, cambio de salida/entrada y presets.",
   "Category": "SteelSeries Sonar",
   "com.smazo.sonar-volume.channel": {
     "Name": "Volumen Canal Sonar",
     "Tooltip": "Muestra el volumen en tiempo real de un canal de Sonar y cambia la salida predeterminada de Windows."
+  },
+  "com.smazo.sonar-volume.mute": {
+    "Name": "Mutear canal Sonar",
+    "Tooltip": "Alterna el silencio (mute) de un canal de SteelSeries Sonar."
+  },
+  "com.smazo.sonar-volume.set-volume": {
+    "Name": "Fijar volumen Sonar",
+    "Tooltip": "Establece un volumen exacto o sube/baja por pasos en un canal de Sonar."
+  },
+  "com.smazo.sonar-volume.switch-output": {
+    "Name": "Cambiar salida de Sonar",
+    "Tooltip": "Cambia o alterna el dispositivo físico de salida para un canal de Sonar."
+  },
+  "com.smazo.sonar-volume.switch-input": {
+    "Name": "Cambiar entrada de Sonar",
+    "Tooltip": "Cambia o alterna el micrófono de entrada para Sonar."
+  },
+  "com.smazo.sonar-volume.load-preset": {
+    "Name": "Cargar preset de Sonar",
+    "Tooltip": "Carga un preset/configuración guardada de SteelSeries Sonar."
   }
 }

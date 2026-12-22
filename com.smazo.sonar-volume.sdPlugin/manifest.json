@@ -1,8 +1,8 @@
 {
-  "Name": "Sonar Volume & Switcher",
-  "Version": "0.1.0",
+  "Name": "VSD - Sonar",
+  "Version": "0.2.0",
   "Author": "S-mazo",
-  "Description": "Muestra el volumen real de cada canal de SteelSeries Sonar y cambia la salida predeterminada de Windows al pulsar.",
+  "Description": "Live SteelSeries Sonar volume & switcher, mute, set volume, output/input switcher, and preset loader for VSD / StreamDock.",
   "Category": "SteelSeries Sonar",
   "CategoryIcon": "imgs/plugin-icon",
   "Icon": "imgs/plugin-icon",
@@ -21,14 +21,89 @@
   "Actions": [
     {
       "UUID": "com.smazo.sonar-volume.channel",
-      "Name": "Sonar Channel Volume",
-      "Tooltip": "Muestra el volumen de un canal de Sonar y lo establece como salida predeterminada de Windows.",
+      "Name": "Sonar Channel Volume & Switch",
+      "Tooltip": "Show live Sonar channel volume and switch Windows default playback output on press.",
       "Icon": "imgs/action-icon",
       "PropertyInspectorPath": "ui/channel.html",
       "Controllers": ["Keypad"],
       "States": [
         {
           "Image": "imgs/action-icon",
+          "TitleAlignment": "middle",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.smazo.sonar-volume.mute",
+      "Name": "Mute Sonar Channel",
+      "Tooltip": "Toggle mute for a SteelSeries Sonar channel.",
+      "Icon": "imgs/mute-icon",
+      "PropertyInspectorPath": "ui/mute.html",
+      "Controllers": ["Keypad"],
+      "States": [
+        {
+          "Image": "imgs/mute-icon",
+          "TitleAlignment": "middle",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.smazo.sonar-volume.set-volume",
+      "Name": "Set Sonar Volume",
+      "Tooltip": "Set or step the volume of a SteelSeries Sonar channel.",
+      "Icon": "imgs/volume-icon",
+      "PropertyInspectorPath": "ui/set-volume.html",
+      "Controllers": ["Keypad"],
+      "States": [
+        {
+          "Image": "imgs/volume-icon",
+          "TitleAlignment": "middle",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.smazo.sonar-volume.switch-output",
+      "Name": "Switch Sonar Output",
+      "Tooltip": "Change (or toggle) the physical playback device for a Sonar channel.",
+      "Icon": "imgs/output-icon",
+      "PropertyInspectorPath": "ui/switch-output.html",
+      "Controllers": ["Keypad"],
+      "States": [
+        {
+          "Image": "imgs/output-icon",
+          "TitleAlignment": "middle",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.smazo.sonar-volume.switch-input",
+      "Name": "Switch Sonar Input",
+      "Tooltip": "Change (or toggle) the microphone input device for Sonar.",
+      "Icon": "imgs/input-icon",
+      "PropertyInspectorPath": "ui/switch-input.html",
+      "Controllers": ["Keypad"],
+      "States": [
+        {
+          "Image": "imgs/input-icon",
+          "TitleAlignment": "middle",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.smazo.sonar-volume.load-preset",
+      "Name": "Load Sonar Preset",
+      "Tooltip": "Load a saved SteelSeries Sonar EQ preset/configuration.",
+      "Icon": "imgs/preset-icon",
+      "PropertyInspectorPath": "ui/load-preset.html",
+      "Controllers": ["Keypad"],
+      "States": [
+        {
+          "Image": "imgs/preset-icon",
           "TitleAlignment": "middle",
           "ShowTitle": false
         }

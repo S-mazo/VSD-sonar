@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Switch Sonar Output</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="section">
+    <div class="section-title" data-i18n="langSection">Language</div>
+    <div class="row">
+      <label for="language" data-i18n="langLabel">Interface language</label>
+      <select id="language">
+        <option value="auto" data-i18n="langAuto">Auto (StreamDock)</option>
+        <option value="en" data-i18n="langEn">English</option>
+        <option value="es" data-i18n="langEs">Español</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title" data-i18n="outputSection">Playback Output</div>
+    <div class="row">
+      <label for="redirectionChannel" data-i18n="redirectionChannel">Sonar channel</label>
+      <select id="redirectionChannel">
+        <option value="all" data-i18n="allChannels">All outputs</option>
+        <option value="game">Gaming</option>
+        <option value="chat">Chat (VoiceChat)</option>
+        <option value="media">Media</option>
+        <option value="aux">Aux</option>
+      </select>
+    </div>
+    <div class="row">
+      <label for="deviceId" data-i18n="primaryDevice">Primary device</label>
+      <select id="deviceId"><option value="" data-i18n="loading">Loading...</option></select>
+    </div>
+    <div class="row">
+      <label for="secondaryDeviceId" data-i18n="secondaryDevice">Toggle device (optional)</label>
+      <select id="secondaryDeviceId"><option value="" data-i18n="none">— None —</option></select>
+    </div>
+    <div class="row">
+      <label for="label" data-i18n="label">Label (optional)</label>
+      <input type="text" id="label" placeholder="e.g. Headphones" />
+    </div>
+    <div class="row">
+      <label for="accentColor" data-i18n="accentColor">Accent color</label>
+      <input type="color" id="accentColor" />
+    </div>
+    <div class="row">
+      <button type="button" class="btn" id="refreshCatalogBtn" data-i18n="refreshList">Refresh Sonar list</button>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title" data-i18n="iconSection">Custom Icon / GIF</div>
+    <div class="icon-row">
+      <img id="iconPreview" class="icon-preview" alt="" />
+      <div>
+        <div class="btn-row">
+          <button type="button" class="btn btn-accent" id="pickIconBtn" data-i18n="pickIcon">Choose image / GIF</button>
+          <button type="button" class="btn" id="clearIconBtn" data-i18n="clearIcon">Clear</button>
+        </div>
+        <div class="hint" data-i18n="iconHint">PNG, JPG, SVG or animated GIF. GIFs stay animated!</div>
+        <input type="file" id="iconFile" accept="image/*" style="display:none" />
+      </div>
+    </div>
+  </div>
+
+  <script src="common.js"></script>
+  <script>
+    function fillDevices(sel, devices, selected, allowEmpty) {
+      sel.innerHTML = "";
+      if (allowEmpty) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = t("none");
+        sel.appendChild(opt);
+      }
+      devices.forEach((d) => {
+        const opt = document.createElement("option");
+        opt.value = d.id;
+        opt.textContent = d.friendlyName;
+        sel.appendChild(opt);
+      });
+      if (selected) sel.value = selected;
+    }
+
+    initPI({
+      watchIds: ["redirectionChannel", "deviceId", "secondaryDeviceId", "label", "accentColor"],
+      populate: () => {
+        $("redirectionChannel").value = piSettings.redirectionChannel || "all";
+        $("label").value = piSettings.label;
+        $("accentColor").value = piSettings.accentColor;
+      },
+      read: () => {
+        piSettings.redirectionChannel = $("redirectionChannel").value;
+        piSettings.deviceId = $("deviceId").value;
+        piSettings.secondaryDeviceId = $("secondaryDeviceId").value;
+        const opt = $("deviceId").selectedOptions && $("deviceId").selectedOptions[0];
+        piSettings.deviceLabel = opt ? opt.textContent.split(" (")[0] : "";
+        piSettings.label = $("label").value;
+        piSettings.accentColor = $("accentColor").value;
+      },
+      onCatalog: (cat) => {
+        const outputs = cat.outputs || [];
+        fillDevices($("deviceId"), outputs, piSettings.deviceId, true);
+        fillDevices($("secondaryDeviceId"), outputs, piSettings.secondaryDeviceId, true);
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,107 +1,111 @@
 # VSD - Sonar (`Sonar Volume & Switcher`)
 
-Plugin nativo en **Rust** para **VSD Craft / StreamDock** (probado en M18) que muestra **en tiempo real** el volumen real de cada canal de **SteelSeries Sonar** y, al pulsar un botón, **cambia la salida de audio predeterminada de Windows** a ese canal.
+**English** | [Español](README.es.md)
+
+A native **Rust** plugin for **VSD Craft / StreamDock** (tested on the M18) that gives you complete, low-overhead control over **SteelSeries Sonar** — including **live volume bars/percentages**, **one-press Windows default output switching**, **animated GIF support**, **bilingual UI (EN/ES)**, and **6 ready-to-use actions**.
 
 ---
 
-## ¿Por qué existe este plugin?
+## Why this plugin?
 
-Los plugins habituales para controlar SteelSeries Sonar desde un StreamDock permiten mutear o cambiar salidas, pero **no muestran el volumen real** de cada canal en la tecla.
+Most StreamDock plugins for SteelSeries Sonar let you mute or switch devices, but **they don't show the actual volume** of each channel on the button.
 
-La idea aquí es simple y súper práctica:
-1. Ves de un vistazo el volumen exacto (barra y/o porcentaje) de **Gaming**, **VoiceChat**, **Media** o **Aux** directamente en tu VSD M18.
-2. **Pulsas** el botón del canal que quieres ajustar → Windows cambia su salida de audio predeterminada a ese canal virtual de Sonar.
-3. Usas la **ruedita física de volumen de tu teclado** para subir o bajar ese canal al instante, sin abrir la interfaz de SteelSeries GG.
+With **VSD - Sonar**:
+1. See the real-time volume (bar and/or percentage) of **Gaming**, **Chat (VoiceChat)**, **Media**, or **Aux** right on your M18.
+2. **Press** a channel button → Windows switches its default playback device to that Sonar virtual channel.
+3. Adjust volume instantly with your **keyboard's physical volume wheel** — without opening the SteelSeries GG GUI.
 
-El botón correspondiente al canal activo se resalta automáticamente con un borde personalizable para que siempre sepas qué canal controla tu ruedita.
-
----
-
-## Características
-
-- **Volumen en tiempo real y bajo consumo**: realiza un único polling HTTP local compartido hacia `127.0.0.1` y **solo redibuja** (`setImage`) las teclas cuando cambia el volumen, el estado de mute, la salida predeterminada o la configuración.
-- **Cambio de salida predeterminada de Windows**: al pulsar la tecla, establece el canal de Sonar (`Gaming`, `Chat`, `Media` o `Aux`) como dispositivo de reproducción predeterminado en los tres roles de Windows (`eConsole`, `eMultimedia`, `eCommunications`) mediante `IPolicyConfig`.
-- **Borde indicador de canal activo**: resalta visualmente qué botón coincide con la salida predeterminada actual de Windows.
-- **Altamente personalizable desde el Property Inspector**:
-  - Selección de canal: `Gaming`, `Chat (VoiceChat)`, `Media`, `Aux`, `Master` (solo lectura), `Mic` (solo lectura).
-  - **Tus propios íconos**: carga cualquier imagen PNG, JPG o SVG (se redimensiona automáticamente a 144×144 px).
-  - **Barra de volumen**: activar/desactivar, posición (abajo, arriba, izquierda, derecha), grosor, color activo y color de fondo.
-  - **Porcentaje**: activar/desactivar, posición (centro, arriba, abajo), tamaño de fuente y color.
-  - **Etiqueta opcional** e **indicador visual de `MUTE`** con color personalizable.
-  - **Intervalo de actualización** configurable (150–5000 ms, por defecto 500 ms).
-- **Binario nativo único en Rust**: sin depender de Node.js ni Python en tiempo de ejecución.
+The button matching the active Windows default output is highlighted with a customizable border so you always know which channel your wheel controls.
 
 ---
 
-## Requisitos
+## Actions (v0.2.0)
+
+| Action | Description |
+| --- | --- |
+| **Sonar Channel Volume & Switch** | Displays live volume (bar + percentage + mute badge) and switches Windows default playback output to that Sonar channel on press. |
+| **Mute Sonar Channel** | Shows live mute state and toggles mute for any Sonar channel (`Master`, `Gaming`, `Chat`, `Media`, `Aux`, `Mic`). |
+| **Set Sonar Volume** | Set a channel to an exact volume (`0–100%`) or step up/down (`+/- %`) on press. |
+| **Switch Sonar Output** | Change the physical playback device for a Sonar channel (or all outputs), with optional **toggle** between two devices. |
+| **Switch Sonar Input** | Change the physical microphone input device for Sonar `Mic`, with optional **toggle** between two mics. |
+| **Load Sonar Preset** | Load any saved SteelSeries Sonar EQ preset/configuration with one press. |
+
+---
+
+## Features
+
+- **Animated GIF support**: Upload **PNG, JPG, SVG, or animated GIF** custom icons on any action. When a GIF is uploaded with no overlays active on top, it is passed through natively so StreamDock animates it at full quality.
+- **Bilingual UI (English & Español)**: Auto-detects your StreamDock language or lets you switch manually between **English** and **Español** directly inside the Property Inspector.
+- **Highly customizable**: Toggle and style the volume bar (position, thickness, active/background color), percentage (position, size, color), optional label, mute color, and active-output border color.
+- **Single native Rust binary**: No Node.js or Python runtime required.
+- **Smart shared polling**: Uses one lightweight HTTP polling loop on `127.0.0.1` **only when at least one live button (`Channel Volume` or `Mute`) is visible**, and only calls `setImage` when the rendered state actually changes.
+
+---
+
+## Why polling? (And why it uses almost zero resources)
+
+**SteelSeries Sonar's local API does not expose WebSockets or push events** — it only provides local HTTP REST endpoints (`GET /volumeSettings/classic`, `PUT ...`). Because there is no event stream to subscribe to, polling is the only reliable way to reflect volume changes made outside the plugin (for example, with your keyboard's volume wheel or inside SteelSeries GG).
+
+To keep resource usage negligible:
+- All visible live buttons share **one single HTTP request** to `127.0.0.1` per interval (default `500 ms`, configurable from `150–5000 ms`).
+- If you only place non-live buttons (like presets or device switchers), **polling pauses automatically**.
+- The plugin caches the last rendered state and **only sends `setImage`** when volume %, mute state, default output, or settings actually change.
+- Actions triggered from the plugin (`Mute`, `Set Volume`) refresh immediately instead of waiting for the next tick.
+
+---
+
+## Requirements
 
 - **Windows 10 / 11**
-- **SteelSeries GG** con **Sonar** habilitado (actualmente en **modo Clásico**)
+- **SteelSeries GG** with **Sonar** enabled (**Classic mode**)
 - **VSD Craft / StreamDock**
-- **Rust** (`cargo` / `rustc`) para compilar desde el código fuente
+- **Rust** (`cargo` / `rustc`) to build from source
 
 ---
 
-## Instalación rápida
+## Quick Install
 
-1. Clona este repositorio:
+1. Clone this repository:
    ```powershell
    git clone https://github.com/S-mazo/VSD-sonar.git
    cd VSD-sonar
    ```
-2. Ejecuta el script de compilación e instalación:
+2. Build and install:
    ```powershell
    .\build-and-install.ps1
    ```
-   Esto compila `sonar-volume-plugin.exe` en modo `--release`, lo copia dentro de `com.smazo.sonar-volume.sdPlugin\bin\` e instala el paquete completo en:
+   This compiles `sonar-volume-plugin.exe` in release mode and installs the plugin to:
    ```
    %AppData%\HotSpot\StreamDock\plugins\com.smazo.sonar-volume.sdPlugin
    ```
-3. Reinicia **VSD Craft / StreamDock**.
-4. En la categoría **SteelSeries Sonar**, arrastra la acción **Volumen Canal Sonar** a tus botones y configúralos a tu gusto.
+3. Fully close and restart **VSD Craft / StreamDock**.
+4. Find **SteelSeries Sonar** in the action list and drag any of the 6 actions onto your deck.
 
 ---
 
-## Arquitectura técnica
+## Architecture
 
-El plugin está organizado en módulos pequeños y claros dentro de `src/`:
-
-| Archivo | Responsabilidad |
+| File | Responsibility |
 | --- | --- |
-| `src/main.rs` | Punto de entrada, lectura de argumentos CLI de StreamDock (`-port`, `-pluginUUID`, `-registerEvent`), modo de diagnóstico `--test-sonar` y log en `%TEMP%\sonar-volume-plugin.log`. |
-| `src/sonar.rs` | Descubre dinámicamente el puerto de Sonar leyendo `coreProps.json` → `https://{ggEncryptedAddress}/subApps` y consulta `GET /volumeSettings/classic`. Si SteelSeries GG se reinicia y cambia de puerto, se redescubre automáticamente. |
-| `src/audio.rs` | Integración con Windows Core Audio (`IMMDeviceEnumerator` para leer la salida predeterminada y `IPolicyConfig::SetDefaultEndpoint` para cambiarla). |
-| `src/render.rs` | Generador de imágenes **SVG de 144×144** codificadas en Base64 (`data:image/svg+xml;base64,...`) combinando ícono propio, barra, porcentaje, etiqueta, estado mute y borde activo. |
-| `src/streamdock.rs` | Cliente WebSocket compatible con VSD / StreamDock (`willAppear`, `willDisappear`, `didReceiveSettings`, `keyDown`, `setImage`, `getSettings`). |
-
-Estructura del paquete `.sdPlugin`:
-
-```text
-com.smazo.sonar-volume.sdPlugin/
-├── manifest.json       # Metadatos y UUIDs en minúsculas (requerido por VSD)
-├── en.json / es.json   # Localización en inglés y español
-├── imgs/               # Íconos del plugin y de la acción (144×144)
-├── ui/channel.html     # Property Inspector personalizable
-└── bin/                # Generado al compilar: sonar-volume-plugin.exe
-```
-
-> **Nota sobre la API de Sonar**: SteelSeries Sonar no expone WebSockets ni eventos push para volumen; solo ofrece endpoints HTTP REST locales. Por eso el plugin usa una única tarea de polling compartida para todos los botones y evita enviar `setImage` cuando nada ha cambiado.
+| `src/main.rs` | CLI parsing (`-port`, `-pluginUUID`, `-registerEvent`), `--test-sonar` diagnostic mode, logging to `%TEMP%\sonar-volume-plugin.log`. |
+| `src/sonar.rs` | Discovers Sonar's dynamic port from `coreProps.json` → `/subApps`; wraps volume, mute, device list, redirection switching, and preset APIs with auto-rediscovery. |
+| `src/audio.rs` | Windows Core Audio integration (`IMMDeviceEnumerator` + `IPolicyConfig::SetDefaultEndpoint`). |
+| `src/render.rs` | Generates 144×144 Base64 SVG cards and supports raw passthrough for animated GIFs. |
+| `src/streamdock.rs` | StreamDock WebSocket client handling all 6 actions, catalog queries (`sendToPlugin` / `sendToPropertyInspector`), and smart polling. |
 
 ---
 
-## Depuración
+## Debugging
 
-Puedes probar la conexión con Sonar, la lectura de la salida predeterminada de Windows y la generación de SVG sin abrir StreamDock:
+Test Sonar discovery, volume reading, default Windows output detection, and SVG rendering without opening StreamDock:
 
 ```powershell
 .\target\release\sonar-volume-plugin.exe --test-sonar
 Get-Content "$env:TEMP\sonar-volume-plugin.log"
 ```
 
-También puedes revisar `%TEMP%\sonar-volume-plugin.log` cuando el plugin esté corriendo dentro de VSD Craft para verificar conexiones WebSocket, errores de polling o cambios de dispositivo de salida.
-
 ---
 
-## Licencia
+## License
 
-Proyecto personal de código abierto. Siéntete libre de usarlo, modificarlo y adaptarlo a tu setup.
+Open-source personal project. Feel free to use, modify, and adapt it for your setup.

@@ -1,4 +1,4 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
@@ -13,6 +13,34 @@ const CORE_PROPS_PATHS: &[&str] = &[
 pub struct ChannelVolume {
     pub volume_pct: u32,
     pub muted: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AudioDeviceInfo {
+    pub id: String,
+    #[serde(rename = "friendlyName")]
+    pub friendly_name: String,
+    #[serde(rename = "dataFlow")]
+    pub data_flow: String,
+    #[serde(default)]
+    pub state: String,
+    #[serde(rename = "isVad", default)]
+    pub is_vad: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PresetInfo {
+    pub id: String,
+    pub name: String,
+    #[serde(rename = "virtualAudioDevice", default)]
+    pub virtual_audio_device: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct RedirectionInfo {
+    pub id: String,
+    #[serde(rename = "deviceId")]
+    pub device_id: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -84,10 +112,6 @@ impl SonarClient {
         })
     }
 
-    pub fn current_addr(&self) -> Option<&str> {
-        self.sonar_addr.as_deref()
-    }
-
     pub async fn discover_addr(&mut self) -> Result<String, String> {
         let core_path = CORE_PROPS_PATHS
             .iter()
@@ -121,16 +145,18 @@ impl SonarClient {
         Ok(addr)
     }
 
-    pub async fn fetch_volumes(&mut self) -> Result<HashMap<String, ChannelVolume>, String> {
-        let addr = match self.sonar_addr.clone() {
-            Some(a) => a,
-            None => self.discover_addr().await?,
-        };
+    async fn ensure_addr(&mut self) -> Result<String, String> {
+        match self.sonar_addr.clone() {
+            Some(a) => Ok(a),
+            None => self.discover_addr().await,
+        }
+    }
 
+    pub async fn fetch_volumes(&mut self) -> Result<HashMap<String, ChannelVolume>, String> {
+        let addr = self.ensure_addr().await?;
         match self.fetch_volumes_from(&addr).await {
             Ok(map) => Ok(map),
             Err(first_err) => {
-                // Re-discover once in case SteelSeries GG restarted and changed port
                 let new_addr = self.discover_addr().await.map_err(|disc_err| {
                     format!("{first_err}; rediscovery failed: {disc_err}")
                 })?;
@@ -175,6 +201,135 @@ impl SonarClient {
         }
         Ok(out)
     }
+
+    pub async fn set_mute(&mut self, channel: &str, muted: bool) -> Result<(), String> {
+        let path = format!("volumeSettings/classic/{channel}/Mute/{muted}");
+        self.put_with_retry(&path).await
+    }
+
+    pub async fn set_volume(&mut self, channel: &str, volume_0_to_1: f64) -> Result<(), String> {
+        let clamped = volume_0_to_1.clamp(0.0, 1.0);
+        let path = format!("volumeSettings/classic/{channel}/Volume/{clamped:.2}");
+        self.put_with_retry(&path).await
+    }
+
+    pub async fn fetch_audio_devices(&mut self) -> Result<Vec<AudioDeviceInfo>, String> {
+        let addr = self.ensure_addr().await?;
+        let devices: Vec<AudioDeviceInfo> = match self.get_json(&addr, "audioDevices").await {
+            Ok(v) => v,
+            Err(_) => {
+                let new_addr = self.discover_addr().await?;
+                self.get_json(&new_addr, "audioDevices").await?
+            }
+        };
+        Ok(devices
+            .into_iter()
+            .filter(|d| d.state == "active" && !d.is_vad)
+            .collect())
+    }
+
+    pub async fn fetch_redirections(&mut self) -> Result<Vec<RedirectionInfo>, String> {
+        let addr = self.ensure_addr().await?;
+        match self.get_json(&addr, "classicRedirections").await {
+            Ok(v) => Ok(v),
+            Err(_) => {
+                let new_addr = self.discover_addr().await?;
+                self.get_json(&new_addr, "classicRedirections").await
+            }
+        }
+    }
+
+    pub async fn switch_redirection(
+        &mut self,
+        redirection_id: &str,
+        device_id: &str,
+    ) -> Result<(), String> {
+        let mapped = map_redirection_id(redirection_id);
+        let encoded = percent_encode_path_segment(device_id);
+        let path = format!("classicRedirections/{mapped}/deviceId/{encoded}");
+        self.put_with_retry(&path).await
+    }
+
+    pub async fn fetch_presets(&mut self) -> Result<Vec<PresetInfo>, String> {
+        let addr = self.ensure_addr().await?;
+        match self.get_json(&addr, "configs").await {
+            Ok(v) => Ok(v),
+            Err(_) => {
+                let new_addr = self.discover_addr().await?;
+                self.get_json(&new_addr, "configs").await
+            }
+        }
+    }
+
+    pub async fn select_preset(&mut self, config_id: &str) -> Result<(), String> {
+        let encoded = percent_encode_path_segment(config_id);
+        let path = format!("configs/{encoded}/select");
+        self.put_with_retry(&path).await
+    }
+
+    async fn get_json<T: for<'de> Deserialize<'de>>(
+        &self,
+        addr: &str,
+        path: &str,
+    ) -> Result<T, String> {
+        let url = format!("{}/{}", addr.trim_end_matches('/'), path);
+        self.http
+            .get(&url)
+            .send()
+            .await
+            .map_err(|e| format!("GET {url} failed: {e}"))?
+            .error_for_status()
+            .map_err(|e| format!("GET {url} HTTP error: {e}"))?
+            .json()
+            .await
+            .map_err(|e| format!("GET {url} parse error: {e}"))
+    }
+
+    async fn put_with_retry(&mut self, path: &str) -> Result<(), String> {
+        let addr = self.ensure_addr().await?;
+        match self.put_once(&addr, path).await {
+            Ok(()) => Ok(()),
+            Err(first_err) => {
+                let new_addr = self.discover_addr().await.map_err(|disc_err| {
+                    format!("{first_err}; rediscovery failed: {disc_err}")
+                })?;
+                self.put_once(&new_addr, path).await
+            }
+        }
+    }
+
+    async fn put_once(&self, addr: &str, path: &str) -> Result<(), String> {
+        let url = format!("{}/{}", addr.trim_end_matches('/'), path);
+        self.http
+            .put(&url)
+            .send()
+            .await
+            .map_err(|e| format!("PUT {url} failed: {e}"))?
+            .error_for_status()
+            .map_err(|e| format!("PUT {url} HTTP error: {e}"))?;
+        Ok(())
+    }
+}
+
+pub fn map_redirection_id(channel: &str) -> &str {
+    match channel {
+        "chatRender" => "chat",
+        "chatCapture" => "mic",
+        other => other,
+    }
+}
+
+fn percent_encode_path_segment(input: &str) -> String {
+    let mut out = String::with_capacity(input.len() * 2);
+    for b in input.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'~' => {
+                out.push(b as char);
+            }
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
 }
 
 fn to_pct(vol: f64) -> u32 {
