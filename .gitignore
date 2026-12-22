@@ -1,0 +1,5 @@
+/target/
+com.smazo.sonar-volume.sdPlugin/bin/*.exe
+*.log
+.DS_Store
+Thumbs.db

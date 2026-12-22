@@ -1,0 +1,9 @@
+{
+  "Name": "Sonar Volume & Switcher",
+  "Description": "Muestra el volumen real de cada canal de SteelSeries Sonar y cambia la salida predeterminada de Windows al pulsar.",
+  "Category": "SteelSeries Sonar",
+  "com.smazo.sonar-volume.channel": {
+    "Name": "Volumen Canal Sonar",
+    "Tooltip": "Muestra el volumen en tiempo real de un canal de Sonar y cambia la salida predeterminada de Windows."
+  }
+}

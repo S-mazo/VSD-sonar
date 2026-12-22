@@ -1,0 +1,38 @@
+{
+  "Name": "Sonar Volume & Switcher",
+  "Version": "0.1.0",
+  "Author": "S-mazo",
+  "Description": "Muestra el volumen real de cada canal de SteelSeries Sonar y cambia la salida predeterminada de Windows al pulsar.",
+  "Category": "SteelSeries Sonar",
+  "CategoryIcon": "imgs/plugin-icon",
+  "Icon": "imgs/plugin-icon",
+  "CodePath": "bin/sonar-volume-plugin.exe",
+  "SDKVersion": 2,
+  "UUID": "com.smazo.sonar-volume",
+  "Software": {
+    "MinimumVersion": "2.9"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Actions": [
+    {
+      "UUID": "com.smazo.sonar-volume.channel",
+      "Name": "Sonar Channel Volume",
+      "Tooltip": "Muestra el volumen de un canal de Sonar y lo establece como salida predeterminada de Windows.",
+      "Icon": "imgs/action-icon",
+      "PropertyInspectorPath": "ui/channel.html",
+      "Controllers": ["Keypad"],
+      "States": [
+        {
+          "Image": "imgs/action-icon",
+          "TitleAlignment": "middle",
+          "ShowTitle": false
+        }
+      ]
+    }
+  ]
+}

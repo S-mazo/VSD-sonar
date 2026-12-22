@@ -1,0 +1,9 @@
+{
+  "Name": "Sonar Volume & Switcher",
+  "Description": "Displays live SteelSeries Sonar channel volume and sets it as the default Windows playback device on press.",
+  "Category": "SteelSeries Sonar",
+  "com.smazo.sonar-volume.channel": {
+    "Name": "Sonar Channel Volume",
+    "Tooltip": "Show a Sonar channel's live volume and switch Windows default playback output to it."
+  }
+}
