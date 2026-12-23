@@ -1,8 +1,6 @@
 use crate::audio;
-use crate::gif_frames::{decode_gif_data_uri, DecodedGif};
 use crate::render::{
-    default_label_for_channel, is_gif_data_uri, render_action_badge_svg,
-    render_button_svg_data_uri, ButtonSettings,
+    default_label_for_channel, render_action_badge_svg, render_button_svg_data_uri, ButtonSettings,
 };
 use crate::sonar::{map_redirection_id, ChannelVolume, SonarClient};
 use futures_util::{SinkExt, StreamExt};
@@ -10,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tokio::sync::{mpsc, Mutex};
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
@@ -37,7 +35,6 @@ struct RenderKey {
     action: String,
     volume: Option<ChannelVolume>,
     is_default: bool,
-    gif_frame_idx: usize,
     settings: ButtonSettings,
 }
 
@@ -45,73 +42,16 @@ struct RenderKey {
 struct ButtonInstance {
     action: String,
     settings: ButtonSettings,
-    gif_cache: Option<(String, DecodedGif)>,
-    gif_frame_idx: usize,
-    gif_next_tick: Instant,
     last_rendered: Option<RenderKey>,
 }
 
 impl ButtonInstance {
     fn new(action: String, settings: ButtonSettings) -> Self {
-        let mut inst = Self {
+        Self {
             action,
             settings,
-            gif_cache: None,
-            gif_frame_idx: 0,
-            gif_next_tick: Instant::now(),
             last_rendered: None,
-        };
-        inst.ensure_gif_cache();
-        inst
-    }
-
-    fn ensure_gif_cache(&mut self) {
-        if !is_gif_data_uri(&self.settings.custom_icon) {
-            self.gif_cache = None;
-            self.gif_frame_idx = 0;
-            return;
         }
-        let already = self
-            .gif_cache
-            .as_ref()
-            .is_some_and(|(src, _)| src == &self.settings.custom_icon);
-        if already {
-            return;
-        }
-        if let Some(decoded) = decode_gif_data_uri(&self.settings.custom_icon) {
-            let first_delay = decoded.frames.first().map(|f| f.delay_ms).unwrap_or(100);
-            self.gif_cache = Some((self.settings.custom_icon.clone(), decoded));
-            self.gif_frame_idx = 0;
-            self.gif_next_tick = Instant::now() + Duration::from_millis(first_delay);
-        } else {
-            self.gif_cache = None;
-            self.gif_frame_idx = 0;
-        }
-    }
-
-    fn current_gif_frame(&self) -> Option<&str> {
-        let (_, decoded) = self.gif_cache.as_ref()?;
-        let frame = decoded.frames.get(self.gif_frame_idx).or_else(|| decoded.frames.first())?;
-        Some(frame.png_data_uri.as_str())
-    }
-
-    fn has_animated_gif(&self) -> bool {
-        self.gif_cache
-            .as_ref()
-            .is_some_and(|(_, d)| d.frames.len() > 1)
-    }
-
-    fn advance_gif_if_due(&mut self, now: Instant) -> bool {
-        let Some((_, ref decoded)) = self.gif_cache else {
-            return false;
-        };
-        if decoded.frames.len() <= 1 || now < self.gif_next_tick {
-            return false;
-        }
-        self.gif_frame_idx = (self.gif_frame_idx + 1) % decoded.frames.len();
-        let delay = decoded.frames[self.gif_frame_idx].delay_ms;
-        self.gif_next_tick = now + Duration::from_millis(delay);
-        true
     }
 }
 
@@ -210,38 +150,6 @@ pub async fn run_plugin(
         }
     });
 
-    // Animated GIF frame ticker — wakes every 50 ms only when an animated GIF button is visible.
-    let buttons_anim = buttons.clone();
-    let volumes_anim = last_volumes.clone();
-    let default_anim = last_default.clone();
-    let tx_anim = tx.clone();
-    let anim_handle = tokio::spawn(async move {
-        loop {
-            let has_anim = {
-                let map = buttons_anim.lock().await;
-                map.values().any(|b| b.has_animated_gif())
-            };
-
-            if !has_anim {
-                tokio::time::sleep(Duration::from_millis(250)).await;
-                continue;
-            }
-
-            let now = Instant::now();
-            let vols = volumes_anim.lock().await.clone();
-            let def = default_anim.lock().await.clone();
-            let mut map = buttons_anim.lock().await;
-            for (ctx, inst) in map.iter_mut() {
-                if inst.advance_gif_if_due(now) {
-                    maybe_send_image(ctx, inst, &vols, &def, &tx_anim);
-                }
-            }
-            drop(map);
-
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    });
-
     while let Some(msg_res) = ws_read.next().await {
         let msg = match msg_res {
             Ok(m) => m,
@@ -297,7 +205,6 @@ pub async fn run_plugin(
                         inst.action = evt.action.clone();
                     }
                     inst.settings = settings;
-                    inst.ensure_gif_cache();
                     inst.last_rendered = None;
                     maybe_send_image(&evt.context, inst, &vols, &def, &tx);
                 }
@@ -534,7 +441,6 @@ pub async fn run_plugin(
     }
 
     poll_handle.abort();
-    anim_handle.abort();
     drop(tx);
     let _ = writer_handle.await;
     Ok(())
@@ -663,7 +569,6 @@ fn maybe_send_image(
         action: inst.action.clone(),
         volume: vol,
         is_default,
-        gif_frame_idx: inst.gif_frame_idx,
         settings: inst.settings.clone(),
     };
 
@@ -671,12 +576,9 @@ fn maybe_send_image(
         return;
     }
 
-    let frame_override = inst.current_gif_frame();
-
     let (img_uri, title) = match inst.action.as_str() {
         ACTION_CHANNEL => render_button_svg_data_uri(
             &inst.settings,
-            frame_override,
             vol.map(|v| v.volume_pct),
             vol.map(|v| v.muted).unwrap_or(false),
             is_default,
@@ -710,7 +612,6 @@ fn maybe_send_image(
             };
             render_action_badge_svg(
                 &inst.settings,
-                frame_override,
                 label,
                 subtitle,
                 color,
@@ -744,7 +645,6 @@ fn maybe_send_image(
             };
             render_action_badge_svg(
                 &inst.settings,
-                frame_override,
                 label,
                 subtitle,
                 &inst.settings.accent_color,
@@ -774,7 +674,6 @@ fn maybe_send_image(
             };
             render_action_badge_svg(
                 &inst.settings,
-                frame_override,
                 label,
                 sub,
                 &inst.settings.accent_color,
@@ -800,7 +699,6 @@ fn maybe_send_image(
             };
             render_action_badge_svg(
                 &inst.settings,
-                frame_override,
                 label,
                 sub,
                 &inst.settings.accent_color,
@@ -826,7 +724,6 @@ fn maybe_send_image(
             };
             render_action_badge_svg(
                 &inst.settings,
-                frame_override,
                 label,
                 sub,
                 &inst.settings.accent_color,

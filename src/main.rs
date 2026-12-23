@@ -1,7 +1,6 @@
 #![windows_subsystem = "windows"]
 
 mod audio;
-mod gif_frames;
 mod render;
 mod sonar;
 mod streamdock;
@@ -131,7 +130,6 @@ async fn run_cli_test() {
             let is_default = audio::channel_matches_default("game", &default_name);
             let (svg_uri, _title) = render_button_svg_data_uri(
                 &settings,
-                None,
                 game.map(|v| v.volume_pct),
                 game.map(|v| v.muted).unwrap_or(false),
                 is_default,

@@ -46,11 +46,15 @@ pub struct ButtonSettings {
     pub percent_font_size: u32,
     #[serde(rename = "percentColor")]
     pub percent_color: String,
-    // Active / Mute states
+    // Active / Mute / Glow states
     #[serde(rename = "showActiveBorder")]
     pub show_active_border: bool,
     #[serde(rename = "activeBorderColor")]
     pub active_border_color: String,
+    #[serde(rename = "showGlow")]
+    pub show_glow: bool,
+    #[serde(rename = "glowColor")]
+    pub glow_color: String,
     #[serde(rename = "muteColor")]
     pub mute_color: String,
     #[serde(rename = "unmuteColor")]
@@ -117,6 +121,8 @@ impl Default for ButtonSettings {
             percent_color: "#ffffff".to_string(),
             show_active_border: true,
             active_border_color: "#00e5ff".to_string(),
+            show_glow: false,
+            glow_color: "#00e5ff".to_string(),
             mute_color: "#ff3b30".to_string(),
             unmute_color: "#22c55e".to_string(),
             mute_text: "MUTE".to_string(),
@@ -181,16 +187,16 @@ fn safe_color(value: &str, fallback: &str) -> String {
 fn safe_font_family(value: &str) -> String {
     let trimmed = value.trim();
     if trimmed.is_empty() {
-        return "Segoe UI, Arial, sans-serif".to_string();
+        return "Segoe UI".to_string();
     }
     let clean: String = trimmed
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '-' | '_'))
         .collect();
     if clean.is_empty() {
-        "Segoe UI, Arial, sans-serif".to_string()
+        "Segoe UI".to_string()
     } else {
-        format!("{clean}, Arial, sans-serif")
+        clean
     }
 }
 
@@ -208,13 +214,12 @@ fn safe_font_weight(value: &str) -> &'static str {
 
 pub fn render_button_svg_data_uri(
     settings: &ButtonSettings,
-    frame_override: Option<&str>,
     volume_pct: Option<u32>,
     muted: bool,
     is_default: bool,
 ) -> (String, String) {
-    let effective_icon = frame_override.unwrap_or(settings.custom_icon.as_str());
-    let has_icon = effective_icon.starts_with("data:image/") && !is_gif_data_uri(effective_icon);
+    let effective_icon = settings.custom_icon.as_str();
+    let has_icon = effective_icon.starts_with("data:image/");
     let display_label = if !settings.label.trim().is_empty() {
         settings.label.trim()
     } else if !has_icon {
@@ -442,6 +447,14 @@ pub fn render_button_svg_data_uri(
         }
     }
 
+    if settings.show_glow {
+        let gc = safe_color(&settings.glow_color, "#00e5ff");
+        body.push_str(&format!(
+            r#"<rect x="2" y="2" width="140" height="140" rx="17" fill="none" stroke="{gc}" stroke-width="8" stroke-opacity="0.35"/>
+<rect x="4" y="4" width="136" height="136" rx="15" fill="none" stroke="{gc}" stroke-width="3" stroke-opacity="0.85"/>"#
+        ));
+    }
+
     if is_default && settings.show_active_border {
         body.push_str(&format!(
             r#"<rect x="3" y="3" width="138" height="138" rx="16" fill="none" stroke="{active_color}" stroke-width="6"/>"#
@@ -453,7 +466,6 @@ pub fn render_button_svg_data_uri(
 
 pub fn render_action_badge_svg(
     settings: &ButtonSettings,
-    frame_override: Option<&str>,
     label: &str,
     subtitle: &str,
     accent_color: &str,
@@ -461,8 +473,8 @@ pub fn render_action_badge_svg(
     show_border: bool,
     tint_opacity_pct: u32,
 ) -> (String, String) {
-    let effective_icon = frame_override.unwrap_or(settings.custom_icon.as_str());
-    let has_icon = effective_icon.starts_with("data:image/") && !is_gif_data_uri(effective_icon);
+    let effective_icon = settings.custom_icon.as_str();
+    let has_icon = effective_icon.starts_with("data:image/");
     let accent = safe_color(accent_color, "#ff5200");
     let label_color = safe_color(&settings.label_color, "#ffffff");
     let font_family = safe_font_family(&settings.font_family);

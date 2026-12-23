@@ -24,6 +24,8 @@ const DEFAULTS = {
   percentColor: "#ffffff",
   showActiveBorder: true,
   activeBorderColor: "#00e5ff",
+  showGlow: false,
+  glowColor: "#00e5ff",
   muteColor: "#ff3b30",
   unmuteColor: "#22c55e",
   muteText: "MUTE",
@@ -88,6 +90,8 @@ const I18N = {
     statesSection: "States",
     showActiveBorder: "Border when default output",
     activeBorderColor: "Default border color",
+    showGlow: "Window glow",
+    glowColor: "Glow color",
     muteColor: "Mute color",
     unmuteColor: "Unmuted color",
     muteText: "Mute text",
@@ -157,6 +161,8 @@ const I18N = {
     statesSection: "Estados",
     showActiveBorder: "Borde cuando es salida default",
     activeBorderColor: "Color borde default",
+    showGlow: "Brillo (glow) de la ventana",
+    glowColor: "Color del glow",
     muteColor: "Color en Mute",
     unmuteColor: "Color activo (ON)",
     muteText: "Texto en Mute",
@@ -275,13 +281,6 @@ function bindIconPicker(readFn) {
     const reader = new FileReader();
     reader.onload = function () {
       const result = String(reader.result || "");
-      // Preserve animated GIFs raw without drawing onto canvas!
-      if (file.type === "image/gif" || result.startsWith("data:image/gif;")) {
-        piSettings.customIcon = result;
-        updateIconPreview();
-        saveSettings(readFn);
-        return;
-      }
       const img = new Image();
       img.onload = function () {
         const canvas = document.createElement("canvas");

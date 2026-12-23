@@ -166,6 +166,14 @@
       <input type="color" id="activeBorderColor" />
     </div>
     <div class="row">
+      <label for="showGlow" data-i18n="showGlow">Window glow</label>
+      <input type="checkbox" id="showGlow" />
+    </div>
+    <div class="row">
+      <label for="glowColor" data-i18n="glowColor">Glow color</label>
+      <input type="color" id="glowColor" />
+    </div>
+    <div class="row">
       <label for="muteColor" data-i18n="muteColor">Mute color</label>
       <input type="color" id="muteColor" />
     </div>
@@ -187,7 +195,7 @@
         "fontFamily", "labelFontSize", "labelColor",
         "showBar", "barStyle", "barPosition", "barThickness", "barRadius", "barPadding", "barColor", "barColor2", "barBgColor",
         "showPercent", "percentPosition", "percentFontSize", "percentColor",
-        "showActiveBorder", "activeBorderColor", "muteColor", "muteText", "muteTintOpacity"
+        "showActiveBorder", "activeBorderColor", "showGlow", "glowColor", "muteColor", "muteText", "muteTintOpacity"
       ],
       populate: () => {
         $("channel").value = piSettings.channel;
@@ -211,6 +219,8 @@
         $("percentColor").value = piSettings.percentColor;
         $("showActiveBorder").checked = Boolean(piSettings.showActiveBorder);
         $("activeBorderColor").value = piSettings.activeBorderColor;
+        $("showGlow").checked = Boolean(piSettings.showGlow);
+        $("glowColor").value = piSettings.glowColor;
         $("muteColor").value = piSettings.muteColor;
         $("muteText").value = piSettings.muteText;
         $("muteTintOpacity").value = piSettings.muteTintOpacity;
@@ -237,6 +247,8 @@
         piSettings.percentColor = $("percentColor").value;
         piSettings.showActiveBorder = $("showActiveBorder").checked;
         piSettings.activeBorderColor = $("activeBorderColor").value;
+        piSettings.showGlow = $("showGlow").checked;
+        piSettings.glowColor = $("glowColor").value;
         piSettings.muteColor = $("muteColor").value;
         piSettings.muteText = $("muteText").value;
         piSettings.muteTintOpacity = clampInt($("muteTintOpacity").value, 0, 80, 28);
