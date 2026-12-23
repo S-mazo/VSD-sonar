@@ -570,7 +570,7 @@ fn maybe_send_image(
         return;
     }
 
-    let img_uri = match inst.action.as_str() {
+    let (img_uri, title) = match inst.action.as_str() {
         ACTION_CHANNEL => render_button_svg_data_uri(
             &inst.settings,
             vol.map(|v| v.volume_pct),
@@ -587,18 +587,32 @@ fn maybe_send_image(
                 ""
             };
             let subtitle = if muted {
-                "MUTE"
-            } else if inst.settings.custom_icon.is_empty() {
-                "ON"
+                let mt = inst.settings.mute_text.trim();
+                if mt.is_empty() { "MUTE" } else { mt }
             } else {
-                ""
+                let ut = inst.settings.unmute_text.trim();
+                if !ut.is_empty() {
+                    ut
+                } else if inst.settings.custom_icon.is_empty() {
+                    "ON"
+                } else {
+                    ""
+                }
             };
             let color = if muted {
                 inst.settings.mute_color.as_str()
             } else {
-                "#22c55e"
+                inst.settings.unmute_color.as_str()
             };
-            render_action_badge_svg(&inst.settings.custom_icon, label, subtitle, color, muted)
+            render_action_badge_svg(
+                &inst.settings,
+                label,
+                subtitle,
+                color,
+                muted,
+                muted && inst.settings.show_mute_border,
+                inst.settings.mute_tint_opacity,
+            )
         }
         ACTION_SET_VOLUME => {
             let label = if !inst.settings.label.trim().is_empty() {
@@ -624,11 +638,13 @@ fn maybe_send_image(
                 ""
             };
             render_action_badge_svg(
-                &inst.settings.custom_icon,
+                &inst.settings,
                 label,
                 subtitle,
                 &inst.settings.accent_color,
                 false,
+                false,
+                0,
             )
         }
         ACTION_SWITCH_OUTPUT => {
@@ -651,11 +667,13 @@ fn maybe_send_image(
                 ""
             };
             render_action_badge_svg(
-                &inst.settings.custom_icon,
+                &inst.settings,
                 label,
                 sub,
                 &inst.settings.accent_color,
                 false,
+                false,
+                0,
             )
         }
         ACTION_SWITCH_INPUT => {
@@ -674,11 +692,13 @@ fn maybe_send_image(
                 ""
             };
             render_action_badge_svg(
-                &inst.settings.custom_icon,
+                &inst.settings,
                 label,
                 sub,
                 &inst.settings.accent_color,
                 false,
+                false,
+                0,
             )
         }
         ACTION_LOAD_PRESET => {
@@ -697,17 +717,19 @@ fn maybe_send_image(
                 ""
             };
             render_action_badge_svg(
-                &inst.settings.custom_icon,
+                &inst.settings,
                 label,
                 sub,
                 &inst.settings.accent_color,
                 false,
+                false,
+                0,
             )
         }
         _ => return,
     };
 
-    let payload = json!({
+    let img_payload = json!({
         "event": "setImage",
         "context": context,
         "payload": {
@@ -715,8 +737,17 @@ fn maybe_send_image(
             "target": 0
         }
     });
+    let title_payload = json!({
+        "event": "setTitle",
+        "context": context,
+        "payload": {
+            "title": title,
+            "target": 0
+        }
+    });
 
-    if tx.send(payload.to_string()).is_ok() {
+    if tx.send(img_payload.to_string()).is_ok() {
+        let _ = tx.send(title_payload.to_string());
         inst.last_rendered = Some(key);
     }
 }

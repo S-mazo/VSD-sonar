@@ -51,8 +51,34 @@
           <button type="button" class="btn" id="clearIconBtn" data-i18n="clearIcon">Clear</button>
         </div>
         <div class="hint" data-i18n="iconHint">PNG, JPG, SVG or animated GIF. GIFs stay animated!</div>
-        <input type="file" id="iconFile" accept="image/*" style="display:none" />
+        <input type="file" id="iconFile" accept=".png,.jpg,.jpeg,.gif,.svg,.webp,image/png,image/jpeg,image/gif,image/svg+xml,image/webp" style="display:none" />
       </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title" data-i18n="fontSection">Typography</div>
+    <div class="row">
+      <label for="fontFamily" data-i18n="fontFamily">Font family</label>
+      <select id="fontFamily">
+        <option value="Segoe UI">Segoe UI</option>
+        <option value="Arial">Arial</option>
+        <option value="Impact">Impact</option>
+        <option value="Consolas">Consolas</option>
+        <option value="Bahnschrift">Bahnschrift</option>
+        <option value="Verdana">Verdana</option>
+        <option value="Trebuchet MS">Trebuchet MS</option>
+        <option value="Georgia">Georgia</option>
+        <option value="Comic Sans MS">Comic Sans MS</option>
+      </select>
+    </div>
+    <div class="row">
+      <label for="labelFontSize" data-i18n="labelFontSize">Label font size</label>
+      <input type="number" id="labelFontSize" min="10" max="40" step="1" />
+    </div>
+    <div class="row">
+      <label for="labelColor" data-i18n="labelColor">Label color</label>
+      <input type="color" id="labelColor" />
     </div>
   </div>
 
@@ -61,6 +87,14 @@
     <div class="row">
       <label for="showBar" data-i18n="showBar">Show bar</label>
       <input type="checkbox" id="showBar" />
+    </div>
+    <div class="row">
+      <label for="barStyle" data-i18n="barStyle">Bar style</label>
+      <select id="barStyle">
+        <option value="solid" data-i18n="styleSolid">Solid</option>
+        <option value="gradient" data-i18n="styleGradient">Gradient</option>
+        <option value="segmented" data-i18n="styleSegmented">Segmented (10 bars)</option>
+      </select>
     </div>
     <div class="row">
       <label for="barPosition" data-i18n="position">Position</label>
@@ -76,8 +110,20 @@
       <input type="number" id="barThickness" min="4" max="36" step="1" />
     </div>
     <div class="row">
+      <label for="barRadius" data-i18n="barRadius">Corner radius</label>
+      <input type="number" id="barRadius" min="0" max="18" step="1" />
+    </div>
+    <div class="row">
+      <label for="barPadding" data-i18n="barPadding">Side margin (px)</label>
+      <input type="number" id="barPadding" min="4" max="32" step="1" />
+    </div>
+    <div class="row">
       <label for="barColor" data-i18n="activeColor">Active color</label>
       <input type="color" id="barColor" />
+    </div>
+    <div class="row">
+      <label for="barColor2" data-i18n="barColor2">Gradient color 2</label>
+      <input type="color" id="barColor2" />
     </div>
     <div class="row">
       <label for="barBgColor" data-i18n="bgColor">Background color</label>
@@ -123,6 +169,14 @@
       <label for="muteColor" data-i18n="muteColor">Mute color</label>
       <input type="color" id="muteColor" />
     </div>
+    <div class="row">
+      <label for="muteText" data-i18n="muteText">Mute text</label>
+      <input type="text" id="muteText" placeholder="MUTE" />
+    </div>
+    <div class="row">
+      <label for="muteTintOpacity" data-i18n="muteTintOpacity">Mute tint opacity (%)</label>
+      <input type="number" id="muteTintOpacity" min="0" max="80" step="2" />
+    </div>
   </div>
 
   <script src="common.js"></script>
@@ -130,18 +184,26 @@
     initPI({
       watchIds: [
         "channel", "label", "pollIntervalMs",
-        "showBar", "barPosition", "barThickness", "barColor", "barBgColor",
+        "fontFamily", "labelFontSize", "labelColor",
+        "showBar", "barStyle", "barPosition", "barThickness", "barRadius", "barPadding", "barColor", "barColor2", "barBgColor",
         "showPercent", "percentPosition", "percentFontSize", "percentColor",
-        "showActiveBorder", "activeBorderColor", "muteColor"
+        "showActiveBorder", "activeBorderColor", "muteColor", "muteText", "muteTintOpacity"
       ],
       populate: () => {
         $("channel").value = piSettings.channel;
         $("label").value = piSettings.label;
         $("pollIntervalMs").value = piSettings.pollIntervalMs;
+        $("fontFamily").value = piSettings.fontFamily || "Segoe UI";
+        $("labelFontSize").value = piSettings.labelFontSize;
+        $("labelColor").value = piSettings.labelColor;
         $("showBar").checked = Boolean(piSettings.showBar);
+        $("barStyle").value = piSettings.barStyle || "solid";
         $("barPosition").value = piSettings.barPosition;
         $("barThickness").value = piSettings.barThickness;
+        $("barRadius").value = piSettings.barRadius;
+        $("barPadding").value = piSettings.barPadding;
         $("barColor").value = piSettings.barColor;
+        $("barColor2").value = piSettings.barColor2;
         $("barBgColor").value = piSettings.barBgColor;
         $("showPercent").checked = Boolean(piSettings.showPercent);
         $("percentPosition").value = piSettings.percentPosition;
@@ -150,15 +212,24 @@
         $("showActiveBorder").checked = Boolean(piSettings.showActiveBorder);
         $("activeBorderColor").value = piSettings.activeBorderColor;
         $("muteColor").value = piSettings.muteColor;
+        $("muteText").value = piSettings.muteText;
+        $("muteTintOpacity").value = piSettings.muteTintOpacity;
       },
       read: () => {
         piSettings.channel = $("channel").value;
         piSettings.label = $("label").value;
         piSettings.pollIntervalMs = clampInt($("pollIntervalMs").value, 150, 5000, 500);
+        piSettings.fontFamily = $("fontFamily").value;
+        piSettings.labelFontSize = clampInt($("labelFontSize").value, 10, 40, 20);
+        piSettings.labelColor = $("labelColor").value;
         piSettings.showBar = $("showBar").checked;
+        piSettings.barStyle = $("barStyle").value;
         piSettings.barPosition = $("barPosition").value;
         piSettings.barThickness = clampInt($("barThickness").value, 4, 36, 14);
+        piSettings.barRadius = clampInt($("barRadius").value, 0, 18, 7);
+        piSettings.barPadding = clampInt($("barPadding").value, 4, 32, 12);
         piSettings.barColor = $("barColor").value;
+        piSettings.barColor2 = $("barColor2").value;
         piSettings.barBgColor = $("barBgColor").value;
         piSettings.showPercent = $("showPercent").checked;
         piSettings.percentPosition = $("percentPosition").value;
@@ -167,6 +238,8 @@
         piSettings.showActiveBorder = $("showActiveBorder").checked;
         piSettings.activeBorderColor = $("activeBorderColor").value;
         piSettings.muteColor = $("muteColor").value;
+        piSettings.muteText = $("muteText").value;
+        piSettings.muteTintOpacity = clampInt($("muteTintOpacity").value, 0, 80, 28);
       }
     });
   </script>

@@ -128,7 +128,7 @@ async fn run_cli_test() {
             let settings = ButtonSettings::default();
             let game = vols.get("game").copied();
             let is_default = audio::channel_matches_default("game", &default_name);
-            let svg_uri = render_button_svg_data_uri(
+            let (svg_uri, _title) = render_button_svg_data_uri(
                 &settings,
                 game.map(|v| v.volume_pct),
                 game.map(|v| v.muted).unwrap_or(false),
