@@ -1,6 +1,6 @@
 {
   "Name": "VSD - Sonar",
-  "Version": "0.3.0",
+  "Version": "0.4.0",
   "Author": "S-mazo",
   "Description": "Live SteelSeries Sonar volume & switcher, mute, set volume, output/input switcher, and preset loader for VSD / StreamDock.",
   "Category": "SteelSeries Sonar",

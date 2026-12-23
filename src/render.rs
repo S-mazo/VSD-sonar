@@ -208,29 +208,13 @@ fn safe_font_weight(value: &str) -> &'static str {
 
 pub fn render_button_svg_data_uri(
     settings: &ButtonSettings,
+    frame_override: Option<&str>,
     volume_pct: Option<u32>,
     muted: bool,
     is_default: bool,
 ) -> (String, String) {
-    // When using an animated GIF, return it raw so StreamDock animates it natively,
-    // and send the live volume/mute text via setTitle overlay.
-    if is_gif_data_uri(&settings.custom_icon) {
-        let title = if muted {
-            settings.mute_text.trim().to_string()
-        } else if settings.show_percent {
-            match volume_pct {
-                Some(v) => format!("{v}%"),
-                None => "--%".to_string(),
-            }
-        } else if !settings.label.trim().is_empty() {
-            settings.label.trim().to_string()
-        } else {
-            String::new()
-        };
-        return (settings.custom_icon.clone(), title);
-    }
-
-    let has_icon = settings.custom_icon.starts_with("data:image/");
+    let effective_icon = frame_override.unwrap_or(settings.custom_icon.as_str());
+    let has_icon = effective_icon.starts_with("data:image/") && !is_gif_data_uri(effective_icon);
     let display_label = if !settings.label.trim().is_empty() {
         settings.label.trim()
     } else if !has_icon {
@@ -292,7 +276,7 @@ pub fn render_button_svg_data_uri(
     body.push_str(r##"<rect x="0" y="0" width="144" height="144" rx="18" fill="#14171d"/>"##);
 
     if has_icon {
-        let escaped_icon = xml_escape(&settings.custom_icon);
+        let escaped_icon = xml_escape(effective_icon);
         body.push_str(&format!(
             r#"<image href="{escaped_icon}" xlink:href="{escaped_icon}" x="0" y="0" width="144" height="144" preserveAspectRatio="xMidYMid slice"/>"#
         ));
@@ -469,6 +453,7 @@ pub fn render_button_svg_data_uri(
 
 pub fn render_action_badge_svg(
     settings: &ButtonSettings,
+    frame_override: Option<&str>,
     label: &str,
     subtitle: &str,
     accent_color: &str,
@@ -476,19 +461,8 @@ pub fn render_action_badge_svg(
     show_border: bool,
     tint_opacity_pct: u32,
 ) -> (String, String) {
-    // Raw GIF passthrough + native StreamDock setTitle overlay.
-    if is_gif_data_uri(&settings.custom_icon) {
-        let title = if !subtitle.trim().is_empty() {
-            subtitle.trim().to_string()
-        } else if !label.trim().is_empty() {
-            label.trim().to_string()
-        } else {
-            String::new()
-        };
-        return (settings.custom_icon.clone(), title);
-    }
-
-    let has_icon = settings.custom_icon.starts_with("data:image/");
+    let effective_icon = frame_override.unwrap_or(settings.custom_icon.as_str());
+    let has_icon = effective_icon.starts_with("data:image/") && !is_gif_data_uri(effective_icon);
     let accent = safe_color(accent_color, "#ff5200");
     let label_color = safe_color(&settings.label_color, "#ffffff");
     let font_family = safe_font_family(&settings.font_family);
@@ -503,7 +477,7 @@ pub fn render_action_badge_svg(
     body.push_str(r##"<rect x="0" y="0" width="144" height="144" rx="18" fill="#14171d"/>"##);
 
     if has_icon {
-        let esc_icon = xml_escape(&settings.custom_icon);
+        let esc_icon = xml_escape(effective_icon);
         body.push_str(&format!(
             r#"<image href="{esc_icon}" xlink:href="{esc_icon}" x="0" y="0" width="144" height="144" preserveAspectRatio="xMidYMid slice"/>"#
         ));
